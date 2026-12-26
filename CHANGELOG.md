@@ -1,5 +1,15 @@
 # effect-cdp
 
+## 0.3.0
+
+### Minor Changes
+
+- [#12](https://github.com/yovanoc/effect-cdp/pull/12) [`e9543a0`](https://github.com/yovanoc/effect-cdp/commit/e9543a096914757acbdc5c04b98a8906c5317bdb) Thanks [@yovanoc](https://github.com/yovanoc)! - Upgrade the Effect peer floor to stable v4.2.2 and CDP definitions to devtools-protocol 0.0.1781925, with 60 domains including BuiltInAI and FindInPage.
+
+  The upstream protocol removed `Audits.UserReidentificationIssueType`, `Audits.UserReidentificationIssueDetails`, `Browser.addPrivacySandboxEnrollmentOverride`, `Emulation.setVirtualKeyboardGeometryOverride`, `Storage.RelatedWebsiteSet`, and `Storage.getRelatedWebsiteSets`.
+
+  Auth adapters now expose typed failures: `layerWithAuthHeaders` can fail with `WebSocketDependencyMissing`, and `layerCloudflare` can fail with `SocketOpenError`. Reader retry applies to initial opening only, not reconnecting or replaying commands after a disconnect. Commands have no default timeout unless configured; per-command timeouts override it. Events may be dropped when the buffer fills.
+
 ## 0.2.0
 
 ### Minor Changes
