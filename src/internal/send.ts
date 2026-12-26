@@ -9,7 +9,7 @@ const encodeFrame = Schema.encodeUnknownEffect(
   Schema.fromJsonString(Schema.Json),
 );
 
-export const send = (
+export const send = Effect.fnUntraced(function* (
   writer: Socket.Writer,
   pending: Pending,
   method: string,
@@ -18,7 +18,7 @@ export const send = (
     readonly sessionId: SessionId | undefined;
     readonly timeout: Duration.Duration | undefined;
   },
-) => {
+) {
   const hasParams =
     Predicate.isObject(params) && Object.keys(params).length > 0;
   const sessionId =
@@ -29,7 +29,7 @@ export const send = (
       : opts.sessionId;
 
   // Registration and cleanup bracket both the write and the reply wait.
-  return Effect.acquireUseRelease(
+  return yield* Effect.acquireUseRelease(
     pending.register(method, sessionId),
     Effect.fnUntraced(function* ({ id, deferred }) {
       const frame = {
@@ -68,4 +68,4 @@ export const send = (
     }),
     ({ id }) => pending.cancel(id),
   ).pipe(Effect.scoped);
-};
+});

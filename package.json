@@ -39,6 +39,7 @@
     }
   },
   "scripts": {
+    "prepare": "effect-tsgo patch --oxlint --tsrs",
     "codegen": "bun scripts/codegen.ts",
     "check-codegen": "bun scripts/check-codegen.ts",
     "build": "vp pack",
@@ -47,12 +48,12 @@
     "test:integration": "vp test run --project integration",
     "test:coverage": "vp test run --coverage",
     "smoke": "bun scripts/smoke.ts",
-    "lint": "effect-tsgo vp lint",
-    "lint:fix": "effect-tsgo vp lint --fix",
+    "lint": "vp lint",
+    "lint:fix": "vp lint --fix",
     "fmt": "vp fmt",
     "fmt:check": "vp fmt --check",
-    "ts:check": "effect-tsgo tsc --noEmit",
-    "check": "effect-tsgo vp check",
+    "ts:check": "tsc --noEmit",
+    "check": "vp check",
     "prepublishOnly": "bun run build",
     "release": "changeset publish"
   },

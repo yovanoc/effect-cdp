@@ -1,3 +1,4 @@
+import { strict } from "@effect/tsgo/oxlint-presets";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
@@ -6,6 +7,7 @@ export default defineConfig({
     ignorePatterns: ["src/generated/**"],
   },
   lint: {
+    extends: [strict],
     jsPlugins: ["@enfect/oxlint"],
     options: { typeAware: true, typeCheck: true },
     rules: {

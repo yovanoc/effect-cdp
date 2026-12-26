@@ -26,6 +26,7 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        "diagnostics": false,
         "allowedUnstableApis": [
           "effect/http",
           "effect/socket",

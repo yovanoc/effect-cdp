@@ -81,7 +81,7 @@ Cloudflare Workers can use `layerCloudflare(config, headers)` instead, without `
 
 ## Development
 
-Use the pinned Bun version (`bun@1.5.0`) and the project's Vite+ tooling:
+Use the pinned Bun version (`bun@1.5.0`). Installation runs `effect-tsgo patch` for TypeScript, Oxlint and TSRS. Both `vp check` and `bun run check` enforce the strict `effecttsgo` preset alongside `@enfect/oxlint`.
 
 ```sh
 bun install --frozen-lockfile
