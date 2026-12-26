@@ -1,163 +1,77 @@
-import { Effect, Predicate, Ref, Schema, Stream } from "effect";
+import { Effect, Option, Schema, Stream } from "effect";
+import type { Socket } from "effect/socket";
 
-import { CdpDisconnected, CdpProtocolError } from "../errors.js";
 import { CdpRequestId, SessionId } from "../types.js";
 import type { EventBus } from "./eventBus.js";
-import type { PendingMap } from "./pending.js";
-import type { SocketBridge } from "./socketBridge.js";
+import type { Pending } from "./pending.js";
 
-const isString = (value: unknown): value is string => typeof value === "string";
-
-const isNumber = (value: unknown): value is number => typeof value === "number";
-
-const isJson = (value: unknown): value is Schema.Json => {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
-    return true;
-  }
-  if (Array.isArray(value)) {
-    return value.every(isJson);
-  }
-  if (Predicate.isObject(value)) {
-    return Object.values(value).every(isJson);
-  }
-  return false;
-};
-
-const sessionIdFromFrame = (frame: {
-  readonly [x: PropertyKey]: unknown;
-}): SessionId | undefined =>
-  isString(frame["sessionId"])
-    ? SessionId.makeUnsafe(frame["sessionId"])
-    : undefined;
-
-const sessionIdFromDetachedEvent = (frame: {
-  readonly [x: PropertyKey]: unknown;
-}): SessionId | undefined => {
-  const params = Predicate.isObject(frame["params"]) ? frame["params"] : {};
-  return isString(params["sessionId"])
-    ? SessionId.makeUnsafe(params["sessionId"])
-    : sessionIdFromFrame(frame);
-};
-
-const isNoSessionProtocolError = (frame: {
-  readonly [x: PropertyKey]: unknown;
-}): boolean => {
-  const error = Predicate.isObject(frame["error"]) ? frame["error"] : {};
-  return error["message"] === "No session with given id";
-};
-
-const logDecodeFailure = Effect.fnUntraced(function* (
-  counter: Ref.Ref<number>,
-  raw: string,
-  error: unknown,
-) {
-  const count = yield* Ref.updateAndGet(counter, (n) => n + 1);
-  if (count % 10 === 0) {
-    yield* Effect.logWarning("Failed to decode CDP frame", {
-      raw,
-      parseError: String(error),
-    });
-  }
-});
-
-const makeProtocolError = (
-  frame: { readonly [x: PropertyKey]: unknown },
-  sessionId: SessionId | undefined,
-): CdpProtocolError => {
-  const error = Predicate.isObject(frame["error"]) ? frame["error"] : {};
-  const code = isNumber(error["code"]) ? error["code"] : 0;
-  const message = isString(error["message"])
-    ? error["message"]
-    : "CDP protocol error";
-  const method = isString(frame["method"]) ? frame["method"] : "Unknown";
-  return sessionId === undefined
-    ? new CdpProtocolError({ code, message, method })
-    : new CdpProtocolError({ code, message, method, sessionId });
-};
-
-export const runDispatcher = Effect.fnUntraced(function* (
-  bridge: SocketBridge,
-  eventBus: EventBus["Service"],
-  pending: PendingMap["Service"],
-): Effect.fn.Return<void, CdpDisconnected> {
-  const decoder = new TextDecoder("utf-8", { fatal: false, ignoreBOM: false });
-  const decodeFailures = yield* Ref.make(0);
-
-  const routeFrame = Effect.fnUntraced(function* (raw: string) {
-    const parsed = yield* Schema.decodeEffect(
-      Schema.fromJsonString(Schema.Json),
-    )(raw).pipe(
-      Effect.catch((error) =>
-        logDecodeFailure(decodeFailures, raw, error).pipe(Effect.asVoid),
+const decodeFrame = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      id: Schema.optionalKey(CdpRequestId),
+      method: Schema.optionalKey(Schema.String),
+      sessionId: Schema.optionalKey(SessionId),
+      params: Schema.optionalKey(Schema.Json),
+      result: Schema.optionalKey(Schema.Json),
+      error: Schema.optionalKey(
+        Schema.Struct({ code: Schema.Int, message: Schema.String }),
       ),
-    );
+    }).annotate({ identifier: "CdpFrame" }),
+  ),
+);
+const isRecord = (value: Schema.Json | undefined): value is Schema.JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-    if (parsed === undefined) {
-      return;
+export const runDispatcher = (
+  reader: Socket.Reader,
+  eventBus: EventBus,
+  pending: Pending,
+) => {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+
+  const decodeText = (chunk: Uint8Array) => {
+    try {
+      return decoder.decode(chunk);
+    } catch {
+      return undefined;
     }
-    if (!Predicate.isObject(parsed)) {
-      yield* logDecodeFailure(
-        decodeFailures,
-        raw,
-        "CDP frame is not an object",
-      );
-      return;
-    }
+  };
 
-    const method = parsed["method"];
-    const id = parsed["id"];
-    const hasMethod = isString(method);
-    const hasId = isNumber(id);
-    const hasError = Predicate.hasProperty(parsed, "error");
-    const hasResult = Predicate.hasProperty(parsed, "result");
-    const sessionId = sessionIdFromFrame(parsed);
+  const routeFrame = Effect.fnUntraced(function* (chunk: string | Uint8Array) {
+    const raw = typeof chunk === "string" ? chunk : decodeText(chunk);
+    if (raw === undefined) return;
+    const parsed = decodeFrame(raw);
+    if (Option.isNone(parsed)) return;
 
-    if (hasId && (hasError || hasResult)) {
-      const requestId = CdpRequestId.makeUnsafe(id);
-      if (hasError) {
-        if (sessionId !== undefined && isNoSessionProtocolError(parsed)) {
-          yield* pending.drainSession(sessionId, "TargetDetached");
-          yield* pending.fail(
-            requestId,
-            new CdpDisconnected({ reason: "TargetDetached" }),
-          );
-        } else {
-          yield* pending.fail(requestId, makeProtocolError(parsed, sessionId));
-        }
-      } else {
-        yield* pending.complete(requestId, parsed["result"] ?? {});
+    const { id, method, params, sessionId, error, result } = parsed.value;
+    if (id !== undefined) {
+      if (result !== undefined && error === undefined) {
+        pending.respond(id, { result: result ?? {} });
+      } else if (result === undefined && error !== undefined) {
+        pending.respond(id, { error });
       }
       return;
     }
 
-    if (hasMethod) {
-      if (method === "Target.detachedFromTarget") {
-        const detachedSessionId = sessionIdFromDetachedEvent(parsed);
-        if (detachedSessionId !== undefined) {
-          yield* pending.drainSession(detachedSessionId, "TargetDetached");
-        }
-      }
-      const params = parsed["params"];
-      yield* eventBus.publish({
-        method,
-        params: isJson(params) ? params : {},
-        ...(sessionId === undefined ? {} : { sessionId }),
-      });
+    if (method === undefined || error !== undefined || result !== undefined)
+      return;
+    if (method === "Target.detachedFromTarget") {
+      const detached = isRecord(params) ? params["sessionId"] : undefined;
+      const detachedSessionId =
+        typeof detached === "string"
+          ? SessionId.makeUnsafe(detached)
+          : sessionId;
+      if (detachedSessionId !== undefined)
+        pending.drainSession(detachedSessionId);
     }
+    yield* eventBus.publish({
+      method,
+      params: params === undefined ? {} : params,
+      ...(sessionId === undefined ? {} : { sessionId }),
+    });
   });
 
-  const run = Stream.runForEach(bridge.stream, (chunk) => {
-    const raw =
-      typeof chunk === "string"
-        ? chunk
-        : decoder.decode(chunk, { stream: true });
-    return routeFrame(raw);
-  });
-
-  yield* run.pipe(Effect.tap(() => pending.drainAll("SocketClosed")));
-});
+  return Stream.fromPull(Effect.succeed(reader.pull)).pipe(
+    Stream.runForEach(routeFrame),
+  );
+};

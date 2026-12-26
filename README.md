@@ -1,180 +1,102 @@
 # effect-cdp
 
-Type-safe [Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/) client for [Effect](https://effect.website/), built on `@effect/platform` with full streaming and error handling.
-
-Generated from the [devtools-protocol](https://github.com/chromedevtools/devtools-protocol) JSON schemas — 58 domains, typed commands, events, and results.
+A typed [Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/) client for Effect. The generated protocol covers 60 domains.
 
 ## Install
 
-```bash
+```sh
 # Bun
-bun add effect-cdp effect@rc @effect/platform-bun@rc
+bun add effect-cdp 'effect@^4.2.2' '@effect/platform-bun@^4.2.2'
 
-# Node.js
-npm install effect-cdp effect@rc @effect/platform-node@rc
+# Node.js (26 or newer)
+npm install effect-cdp 'effect@^4.2.2' '@effect/platform-node@^4.2.2'
 ```
+
+The platform packages are optional peers: install the one for the layer you use. Import generated domains and helpers using extensionless subpaths, such as `effect-cdp/generated/Target`.
 
 ## Quickstart
 
-### Bun
+Start Chrome with remote debugging enabled and a separate user data directory, then obtain the **browser** WebSocket URL from `http://127.0.0.1:9222/json/version`. Keep this endpoint private: anyone with access can control the browser.
+
+```sh
+# Example; use the Chrome executable on your system and a disposable profile.
+chrome --headless --remote-debugging-port=9222 --user-data-dir="$(mktemp -d)"
+```
+
+In a second terminal, save this as `quickstart.ts` and run `bun quickstart.ts 'ws://127.0.0.1:9222/devtools/browser/<id>'`. It creates a tab, attaches to it, prints `42`, and attempts to close only that tab on completion or failure.
 
 ```typescript
-import { Effect, Layer, Stream } from "effect";
+import { Duration, Effect } from "effect";
 import { Cdp, CdpConfig, SessionId } from "effect-cdp";
-import * as Target from "effect-cdp/generated/Target.js";
+import * as Runtime from "effect-cdp/generated/Runtime";
+import * as Target from "effect-cdp/generated/Target";
+
+const endpoint = process.argv[2];
+if (!endpoint) {
+  console.error("Pass the browser WebSocket URL");
+  process.exit(1);
+}
 
 const config = CdpConfig.make({
-  webSocketDebuggerUrl: "ws://localhost:9222/devtools/browser/<id>",
+  webSocketDebuggerUrl: endpoint,
   eventBufferSize: 256,
+  defaultTimeout: Duration.seconds(10),
 });
 
 const program = Effect.gen(function* () {
   const cdp = yield* Cdp;
-
-  // Send a command
-  const { targetId } = yield* cdp.root.send(Target.createTarget, {
-    url: "about:blank",
+  const { targetId } = yield* Effect.acquireRelease(
+    cdp.root.send(Target.createTarget, { url: "about:blank" }),
+    ({ targetId }) =>
+      cdp.root.send(Target.closeTarget, { targetId }).pipe(Effect.ignore),
+  );
+  const { sessionId } = yield* cdp.root.send(Target.attachToTarget, {
+    targetId,
+    flatten: true,
   });
+  const session = cdp.session(SessionId.makeUnsafe(sessionId));
+  const { result } = yield* session.send(Runtime.evaluate, {
+    expression: "6 * 7",
+    returnByValue: true,
+  });
+  return result.value;
+}).pipe(Effect.scoped, Effect.provide(Cdp.layerBun(config)));
 
-  // Get session and listen to events
-  const session = cdp.session(SessionId.makeUnsafe(targetId));
-  const events = yield* Stream.runCollect(session.events);
-
-  return events;
-}).pipe(Effect.provide(Cdp.layerBun(config)));
-
-Effect.runPromise(program);
+const value = await Effect.runPromise(program);
+console.log(value);
 ```
 
-### Node.js
+For Node.js use `Cdp.layerNode(config)` instead and run the TypeScript with your preferred TypeScript runner.
 
-```typescript
-import { Effect, Layer } from "effect";
-import { Cdp, CdpConfig } from "effect-cdp";
+## Connections and errors
 
-const config = CdpConfig.make({
-  webSocketDebuggerUrl: "ws://localhost:9222/devtools/browser/<id>",
-  eventBufferSize: 256,
-});
+- `defaultTimeout` is optional; without it commands have no timeout. Pass `{ timeout: Duration.seconds(5) }` as the third argument to `send` to override it for one command. The timeout covers writing and waiting for the response.
+- `reconnect: { maxRetries, baseDelay }` retries opening the initial reader with exponential backoff. It does not reconnect after an established reader ends or replay commands. In-flight commands fail on disconnect; create a new connection and decide explicitly whether retrying a command is safe.
+- Events are streams with a dropping buffer. When full, events are dropped and `cdp_events_dropped_total` is incremented; consume promptly or increase `eventBufferSize`.
+- Command failures are typed: `CdpDisconnected`, `CdpTimeout`, `CdpDecodeError`, and `CdpProtocolError`. Use `Effect.catchTag` to handle them.
 
-const program = Effect.gen(function* () {
-  const cdp = yield* Cdp;
-  // ...
-}).pipe(Effect.provide(Cdp.layerNode(config)));
+For proxies requiring handshake headers on Node or Bun, install the optional `ws` peer (`bun add ws` or `npm install ws`) and use `layerWithAuthHeaders(config, headers)` from `effect-cdp`. Its layer can fail with `WebSocketDependencyMissing` if `ws` cannot be loaded; import that error from `effect-cdp/layers/AuthWebSocket` if needed. Keep credentials outside source code.
+
+Cloudflare Workers can use `layerCloudflare(config, headers)` instead, without `ws`. It uses the Workers-specific `fetch` WebSocket upgrade and can fail with `Socket.SocketOpenError` from `effect/socket` on an invalid URL, failed upgrade, or failed socket acceptance. This adapter requires a runtime supporting that upgrade; it is not a generic Node/Bun WebSocket implementation.
+
+## Development
+
+Use the pinned Bun version (`bun@1.5.0`) and the project's Vite+ tooling:
+
+```sh
+bun install --frozen-lockfile
+bun run build
+bun run check
+bun run ts:check
+bun run test:unit
+bun run codegen          # regenerate protocol sources
+bun run check-codegen    # verify generated sources
+CHROME_PATH=/path/to/chrome bun run test:integration
+bun run test:coverage    # both suites; 80% minimum for handwritten library code
+bun run smoke            # exercise the Bun layer with local Chrome
 ```
 
-## Auth Headers (e.g., Cloak, Browserless)
-
-Some CDP proxies require `Authorization` headers on the WebSocket handshake. Install `ws` and use `layerWithAuthHeaders`:
-
-```bash
-bun add ws
-```
-
-```typescript
-import { layerWithAuthHeaders } from "effect-cdp";
-
-const cdpLayer = layerWithAuthHeaders(config, {
-  Authorization: "Bearer <token>",
-});
-
-const program = Effect.gen(function* () {
-  const cdp = yield* Cdp;
-  // ...
-}).pipe(Effect.provide(cdpLayer));
-```
-
-## Cloudflare Workers
-
-The `ws` library does not run in Cloudflare Workers. Use `layerCloudflare` instead — it performs the WebSocket upgrade via `fetch` with custom headers and accepts the socket from the 101 response:
-
-```typescript
-import { layerCloudflare } from "effect-cdp";
-
-const cdpLayer = layerCloudflare(config, {
-  Authorization: "Bearer <token>",
-});
-
-const program = Effect.gen(function* () {
-  const cdp = yield* Cdp;
-  // ...
-}).pipe(Effect.provide(cdpLayer));
-```
-
-This only works in runtimes that support Cloudflare's non-standard `fetch` WebSocket upgrade (e.g., Cloudflare Workers, Wrangler local dev).
-
-## Reconnect
-
-Connection drops happen. Add automatic reconnection with exponential backoff:
-
-```typescript
-const config = CdpConfig.make({
-  webSocketDebuggerUrl: "ws://localhost:9222/devtools/browser/<id>",
-  eventBufferSize: 256,
-  reconnect: {
-    maxRetries: 3,
-    baseDelay: Duration.millis(1000),
-  },
-});
-
-const program = Effect.gen(function* () {
-  const cdp = yield* Cdp;
-  // ...
-}).pipe(Effect.provide(Cdp.layerBun(config)));
-```
-
-When `reconnect` is set, the initial socket connection retries with exponential backoff before failing.
-
-## Feature Matrix
-
-| Feature                                   | Status | Notes                                    |
-| ----------------------------------------- | ------ | ---------------------------------------- |
-| Command/response                          | Ready  | Typed via Effect Schema                  |
-| Event streaming                           | Ready  | `Stream.Stream<RawCdpEvent>` per session |
-| Session multiplexing                      | Ready  | Multiple targets, one connection         |
-| Error handling                            | Ready  | 4 typed errors (see below)               |
-| Bun runtime                               | Ready  | `Cdp.layerBun(config)`                   |
-| Node.js runtime                           | Ready  | `Cdp.layerNode(config)`                  |
-| Helpers (`Page.goto`, `Runtime.evaluate`) | Ready  | Type-safe wrappers in `helpers/`         |
-| Codegen (58 domains)                      | Ready  | Auto-generated from devtools-protocol    |
-
-## v1 Scope OUT
-
-These features are intentionally deferred to post-v1:
-
-- Bidi/WebDriver BiDi protocol support
-- Built-in session pooling
-- Retry/circuit-breaker policies
-- Request deduplication
-- Browser download/management
-
-## Backpressure Note
-
-Event buffering uses a **dropping queue**. When `eventBufferSize` is exceeded, events are dropped and a metric counter `cdp_events_dropped_total` is incremented. If you need lossless event delivery, increase `eventBufferSize` or consume events faster than they are produced.
-
-## Errors
-
-All errors are typed `Schema.TaggedError` with a `_tag` discriminator:
-
-| Error              | `_tag`             | When it occurs                                                  |
-| ------------------ | ------------------ | --------------------------------------------------------------- |
-| `CdpDisconnected`  | `CdpDisconnected`  | Socket closed, scope finalized, target detached, or peer killed |
-| `CdpTimeout`       | `CdpTimeout`       | Command exceeds `timeout` duration                              |
-| `CdpDecodeError`   | `CdpDecodeError`   | Response JSON cannot be decoded to expected schema              |
-| `CdpProtocolError` | `CdpProtocolError` | CDP returns an error response (check `code` and `message`)      |
-
-Handle errors with `Effect.catchTag`:
-
-```typescript
-yield *
-  cdp.root
-    .send(Page.navigate, { url })
-    .pipe(
-      Effect.catchTag("CdpTimeout", (err) =>
-        Effect.log(`Navigation timed out after ${err.durationMs}ms`),
-      ),
-    );
-```
+Integration tests launch local Chrome; Docker is not required. `CHROME_PATH` is optional when Chrome is available at the platform default.
 
 ## License
 

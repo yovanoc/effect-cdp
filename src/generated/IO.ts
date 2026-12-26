@@ -28,6 +28,7 @@ export const read = {
   }).annotate({ identifier: "IO.read.result" }),
 } as const;
 
+/** @deprecated Return UUID of Blob object specified by a remote object id. */
 export const resolveBlob = {
   method: "IO.resolveBlob" as const,
   params: Schema.Struct({

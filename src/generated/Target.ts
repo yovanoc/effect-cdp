@@ -34,8 +34,8 @@ export const TargetInfo = Schema.Struct({
   parentId: Schema.optional(TargetID),
   openerId: Schema.optional(TargetID),
   canAccessOpener: Schema.Boolean,
-  openerFrameId: Schema.optional(Schema.suspend(() => Page.FrameId)),
-  parentFrameId: Schema.optional(Schema.suspend(() => Page.FrameId)),
+  openerFrameId: Schema.optional(Page.FrameId),
+  parentFrameId: Schema.optional(Page.FrameId),
   browserContextId: Schema.optional(
     Schema.suspend(() => Browser.BrowserContextID),
   ),
@@ -135,9 +135,11 @@ export const createTarget = {
   method: "Target.createTarget" as const,
   params: Schema.Struct({
     url: Schema.String,
-    /** @experimental Frame left origin in DIP (requires newWindow to be true or headless shell). */
+    /** @experimental Frame left origin in DIP (requires newWindow to be true or headless shell).
+    Must be between -10000000 and 10000000. */
     left: Schema.optional(Schema.Int),
-    /** @experimental Frame top origin in DIP (requires newWindow to be true or headless shell). */
+    /** @experimental Frame top origin in DIP (requires newWindow to be true or headless shell).
+    Must be between -10000000 and 10000000. */
     top: Schema.optional(Schema.Int),
     width: Schema.optional(Schema.Int),
     height: Schema.optional(Schema.Int),
@@ -261,6 +263,19 @@ export const getTargets = {
   result: Schema.Struct({
     targetInfos: Schema.Array(TargetInfo),
   }).annotate({ identifier: "Target.getTargets.result" }),
+} as const;
+
+/** @experimental Starts loading an unloaded tab target without focusing it and returns
+without waiting for the load to finish. Does nothing if the tab is already
+loaded, is loading, or crashed. */
+export const loadTarget = {
+  method: "Target.loadTarget" as const,
+  params: Schema.Struct({
+    targetId: TargetID,
+  }).annotate({ identifier: "Target.loadTarget.params" }),
+  result: Schema.Struct({}).annotate({
+    identifier: "Target.loadTarget.result",
+  }),
 } as const;
 
 /** @experimental Opens a DevTools window for the target. */

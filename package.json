@@ -39,47 +39,45 @@
     }
   },
   "scripts": {
-    "prepare": "effect-tsgo patch --typescript --oxlint",
     "codegen": "bun scripts/codegen.ts",
     "check-codegen": "bun scripts/check-codegen.ts",
-    "build": "tsdown",
-    "test": "vitest",
-    "test:unit": "vitest run",
-    "test:integration": "bun test tests/integration.test.ts",
+    "build": "vp pack",
+    "test": "vp test --project unit",
+    "test:unit": "vp test run --project unit",
+    "test:integration": "vp test run --project integration",
+    "test:coverage": "vp test run --coverage",
     "smoke": "bun scripts/smoke.ts",
-    "lint": "oxlint",
-    "lint:fix": "oxlint --fix",
-    "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check",
-    "ts:check": "tsc --noEmit",
-    "check": "bun run --parallel fmt:check lint ts:check test",
+    "lint": "effect-tsgo vp lint",
+    "lint:fix": "effect-tsgo vp lint --fix",
+    "fmt": "vp fmt",
+    "fmt:check": "vp fmt --check",
+    "ts:check": "effect-tsgo tsc --noEmit",
+    "check": "effect-tsgo vp check",
     "prepublishOnly": "bun run build",
     "release": "changeset publish"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "1.0.0",
-    "@changesets/cli": "3.0.1",
-    "@effect/platform-bun": "4.0.0-rc.112",
-    "@effect/platform-node": "4.0.0-rc.112",
-    "@effect/tsgo": "0.37.0",
-    "@effect/vitest": "4.0.0-rc.112",
-    "@types/bun": "1.4.0",
-    "devtools-protocol": "0.0.1686980",
-    "effect": "4.0.0-rc.112",
-    "lint-staged": "17.3.0",
-    "oxfmt": "0.65.0",
-    "oxlint": "1.80.0",
-    "oxlint-tsgolint": "7.0.2001",
-    "testcontainers": "12.1.0",
-    "tsdown": "0.22.14",
-    "typescript": "7.0.2",
-    "vitest": "4.1.11",
-    "ws": "8.21.3"
+    "@changesets/changelog-github": "2.0.1",
+    "@changesets/cli": "3.2.0",
+    "@effect/platform-bun": "4.2.2",
+    "@effect/platform-node": "4.2.2",
+    "@effect/tsgo": "0.80.0",
+    "@effect/vitest": "4.2.2",
+    "@enfect/oxlint": "0.14.0",
+    "@types/bun": "1.5.0",
+    "@types/ws": "8.18.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "devtools-protocol": "0.0.1781925",
+    "effect": "4.2.2",
+    "typescript": "7.1.2",
+    "vite-plus": "1.12.0",
+    "ws": "8.23.4"
   },
   "peerDependencies": {
-    "@effect/platform-bun": ">=4.0.0-rc.112 || >=4.0.0",
-    "@effect/platform-node": ">=4.0.0-rc.112 || >=4.0.0",
-    "effect": ">=4.0.0-rc.112 || >=4.0.0"
+    "@effect/platform-bun": "^4.2.2",
+    "@effect/platform-node": "^4.2.2",
+    "effect": "^4.2.2",
+    "ws": "^8.0.0"
   },
   "peerDependenciesMeta": {
     "@effect/platform-bun": {
@@ -87,14 +85,17 @@
     },
     "@effect/platform-node": {
       "optional": true
+    },
+    "ws": {
+      "optional": true
     }
   },
-  "lint-staged": {
-    "*": "bun run oxfmt --no-error-on-unmatched-pattern",
-    "*.{js,jsx,ts,tsx,mjs,cjs}": "bun run lint"
+  "overrides": {
+    "effect": "4.2.2"
   },
   "engines": {
     "bun": ">=1.1",
     "node": ">=26"
-  }
+  },
+  "packageManager": "bun@1.5.0"
 }

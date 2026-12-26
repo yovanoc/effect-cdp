@@ -4,11 +4,20 @@ import * as Browser from "./Browser.js";
 import * as Network from "./Network.js";
 import * as Page from "./Page.js";
 
-export const RelatedWebsiteSet = Schema.Struct({
-  primarySites: Schema.Array(Schema.String),
-  associatedSites: Schema.Array(Schema.String),
-  serviceSites: Schema.Array(Schema.String),
-}).annotate({ identifier: "Storage.RelatedWebsiteSet" });
+export const PrivateVerificationToken = Schema.Struct({
+  id: Schema.String,
+  issuerOrigin: Schema.String,
+  keyId: Schema.Int,
+  expiration: Network.TimeSinceEpoch,
+  creationTime: Network.TimeSinceEpoch,
+  version: Schema.Int,
+  token: Schema.String,
+}).annotate({ identifier: "Storage.PrivateVerificationToken" });
+
+export const PrivateVerificationTokensIssuerConfig = Schema.Struct({
+  issuerOrigin: Schema.String,
+  redeemerOrigins: Schema.Array(Schema.String),
+}).annotate({ identifier: "Storage.PrivateVerificationTokensIssuerConfig" });
 
 export const SerializedStorageKey = Schema.String.annotate({
   identifier: "Storage.SerializedStorageKey",
@@ -89,6 +98,17 @@ export const clearDataForStorageKey = {
   }),
 } as const;
 
+/** @experimental Removes all Private Verification Tokens issued by the provided issuerOrigin. */
+export const clearPrivateVerificationTokens = {
+  method: "Storage.clearPrivateVerificationTokens" as const,
+  params: Schema.Struct({
+    issuerOrigin: Schema.String,
+  }).annotate({ identifier: "Storage.clearPrivateVerificationTokens.params" }),
+  result: Schema.Struct({}).annotate({
+    identifier: "Storage.clearPrivateVerificationTokens.result",
+  }),
+} as const;
+
 /** @experimental Removes all Trust Tokens issued by the provided issuerOrigin.
 Leaves other stored data, including the issuer's Redemption Records, intact. */
 export const clearTrustTokens = {
@@ -99,6 +119,17 @@ export const clearTrustTokens = {
   result: Schema.Struct({
     didDeleteTokens: Schema.Boolean,
   }).annotate({ identifier: "Storage.clearTrustTokens.result" }),
+} as const;
+
+/** @experimental Removes a specific Private Verification Token by its ID. */
+export const deletePrivateVerificationToken = {
+  method: "Storage.deletePrivateVerificationToken" as const,
+  params: Schema.Struct({
+    tokenId: Schema.String,
+  }).annotate({ identifier: "Storage.deletePrivateVerificationToken.params" }),
+  result: Schema.Struct({}).annotate({
+    identifier: "Storage.deletePrivateVerificationToken.result",
+  }),
 } as const;
 
 /** @experimental Deletes the Storage Bucket with the given storage key and bucket name. */
@@ -122,16 +153,30 @@ export const getCookies = {
   }).annotate({ identifier: "Storage.getCookies.result" }),
 } as const;
 
-/** @experimental Returns the effective Related Website Sets in use by this profile for the browser
-session. The effective Related Website Sets will not change during a browser session. */
-export const getRelatedWebsiteSets = {
-  method: "Storage.getRelatedWebsiteSets" as const,
+/** @experimental Returns all stored Private Verification Tokens for the current browsing
+context. */
+export const getPrivateVerificationTokens = {
+  method: "Storage.getPrivateVerificationTokens" as const,
   params: Schema.Struct({}).annotate({
-    identifier: "Storage.getRelatedWebsiteSets.params",
+    identifier: "Storage.getPrivateVerificationTokens.params",
   }),
   result: Schema.Struct({
-    sets: Schema.Array(RelatedWebsiteSet),
-  }).annotate({ identifier: "Storage.getRelatedWebsiteSets.result" }),
+    tokens: Schema.Array(PrivateVerificationToken),
+  }).annotate({ identifier: "Storage.getPrivateVerificationTokens.result" }),
+} as const;
+
+/** @experimental Returns the configured Private Verification Tokens issuers and their redeemer
+origins. */
+export const getPrivateVerificationTokensIssuerConfigs = {
+  method: "Storage.getPrivateVerificationTokensIssuerConfigs" as const,
+  params: Schema.Struct({}).annotate({
+    identifier: "Storage.getPrivateVerificationTokensIssuerConfigs.params",
+  }),
+  result: Schema.Struct({
+    configs: Schema.Array(PrivateVerificationTokensIssuerConfig),
+  }).annotate({
+    identifier: "Storage.getPrivateVerificationTokensIssuerConfigs.result",
+  }),
 } as const;
 
 /** @experimental Returns storage key for the given frame. If no frame ID is provided,
@@ -214,6 +259,19 @@ export const setCookies = {
   }).annotate({ identifier: "Storage.setCookies.params" }),
   result: Schema.Struct({}).annotate({
     identifier: "Storage.setCookies.result",
+  }),
+} as const;
+
+/** @experimental Set tracking for Private Verification Tokens. */
+export const setPrivateVerificationTokensTracking = {
+  method: "Storage.setPrivateVerificationTokensTracking" as const,
+  params: Schema.Struct({
+    enable: Schema.Boolean,
+  }).annotate({
+    identifier: "Storage.setPrivateVerificationTokensTracking.params",
+  }),
+  result: Schema.Struct({}).annotate({
+    identifier: "Storage.setPrivateVerificationTokensTracking.result",
   }),
 } as const;
 
@@ -348,6 +406,14 @@ export const indexedDBListUpdated = {
     storageKey: Schema.String,
     bucketId: Schema.String,
   }).annotate({ identifier: "Storage.indexedDBListUpdated.params" }),
+} as const;
+
+/** @experimental Private Verification Tokens have been stored or deleted. */
+export const privateVerificationTokensUpdated = {
+  method: "Storage.privateVerificationTokensUpdated" as const,
+  params: Schema.Struct({}).annotate({
+    identifier: "Storage.privateVerificationTokensUpdated.params",
+  }),
 } as const;
 
 export const storageBucketCreatedOrUpdated = {

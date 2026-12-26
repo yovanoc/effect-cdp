@@ -22,7 +22,7 @@
             },
             {
               "name": "status",
-              "$ref": "Status"
+              "$ref": "Simple.Status"
             }
           ]
         }

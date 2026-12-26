@@ -16,11 +16,9 @@ export interface CSSCSSPropertyType {
   readonly parsedOk?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly range?: Schema.Schema.Type<typeof SourceRange> | undefined;
-  readonly longhandProperties?:
-    | ReadonlyArray<Schema.Schema.Type<typeof CSSProperty>>
-    | undefined;
+  readonly longhandProperties?: ReadonlyArray<CSSCSSPropertyType> | undefined;
 }
-export const CSSProperty: Schema.Schema<CSSCSSPropertyType> = Schema.suspend(
+export const CSSProperty: Schema.Codec<CSSCSSPropertyType> = Schema.suspend(
   () =>
     Schema.Struct({
       name: Schema.String,
@@ -135,10 +133,10 @@ export interface CSSCSSFunctionConditionNodeType {
     | undefined;
   readonly supports?: Schema.Schema.Type<typeof CSSSupports> | undefined;
   readonly navigation?: Schema.Schema.Type<typeof CSSNavigation> | undefined;
-  readonly children: ReadonlyArray<Schema.Schema.Type<typeof CSSFunctionNode>>;
+  readonly children: ReadonlyArray<CSSCSSFunctionNodeType>;
   readonly conditionText: string;
 }
-export const CSSFunctionConditionNode: Schema.Schema<CSSCSSFunctionConditionNodeType> =
+export const CSSFunctionConditionNode: Schema.Codec<CSSCSSFunctionConditionNodeType> =
   Schema.suspend(() =>
     Schema.Struct({
       media: Schema.optional(CSSMedia),
@@ -151,12 +149,10 @@ export const CSSFunctionConditionNode: Schema.Schema<CSSCSSFunctionConditionNode
   ).annotate({ identifier: "CSS.CSSFunctionConditionNode" });
 
 export interface CSSCSSFunctionNodeType {
-  readonly condition?:
-    | Schema.Schema.Type<typeof CSSFunctionConditionNode>
-    | undefined;
+  readonly condition?: CSSCSSFunctionConditionNodeType | undefined;
   readonly style?: Schema.Schema.Type<typeof CSSStyle> | undefined;
 }
-export const CSSFunctionNode: Schema.Schema<CSSCSSFunctionNodeType> =
+export const CSSFunctionNode: Schema.Codec<CSSCSSFunctionNodeType> =
   Schema.suspend(() =>
     Schema.Struct({
       condition: Schema.optional(CSSFunctionConditionNode),
@@ -198,12 +194,10 @@ export const CSSLayer = Schema.Struct({
 
 export interface CSSCSSLayerDataType {
   readonly name: string;
-  readonly subLayers?:
-    | ReadonlyArray<Schema.Schema.Type<typeof CSSLayerData>>
-    | undefined;
+  readonly subLayers?: ReadonlyArray<CSSCSSLayerDataType> | undefined;
   readonly order: number;
 }
-export const CSSLayerData: Schema.Schema<CSSCSSLayerDataType> = Schema.suspend(
+export const CSSLayerData: Schema.Codec<CSSCSSLayerDataType> = Schema.suspend(
   () =>
     Schema.Struct({
       name: Schema.String,
@@ -459,6 +453,17 @@ export const enable = {
   method: "CSS.enable" as const,
   params: Schema.Struct({}).annotate({ identifier: "CSS.enable.params" }),
   result: Schema.Struct({}).annotate({ identifier: "CSS.enable.result" }),
+} as const;
+
+export const forcePositionTryOption = {
+  method: "CSS.forcePositionTryOption" as const,
+  params: Schema.Struct({
+    nodeId: DOM.NodeId,
+    index: Schema.optional(Schema.Int),
+  }).annotate({ identifier: "CSS.forcePositionTryOption.params" }),
+  result: Schema.Struct({}).annotate({
+    identifier: "CSS.forcePositionTryOption.result",
+  }),
 } as const;
 
 export const forcePseudoState = {

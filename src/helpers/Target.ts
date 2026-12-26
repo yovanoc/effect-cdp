@@ -1,6 +1,6 @@
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Fiber, Schema, Stream } from "effect";
 
-import type { CdpError, CdpService } from "../Cdp.js";
+import type { CdpService } from "../Cdp.js";
 import * as Target from "../generated/Target.js";
 import { SessionId } from "../types.js";
 
@@ -19,7 +19,7 @@ export const attach = Effect.fnUntraced(function* (
   return SessionId.makeUnsafe(response.sessionId);
 });
 
-const decodeAttachedToTargetParams = Schema.decodeUnknownOption(
+const decodeAttachedToTargetParams = Schema.decodeUnknownResult(
   Target.attachedToTarget.params,
 );
 
@@ -27,37 +27,34 @@ export const autoAttach = Effect.fnUntraced(function* (
   cdp: CdpService,
   opts?: AutoAttachOptions,
 ) {
-  const waitForDebuggerOnStart = opts?.waitForDebuggerOnStart ?? false;
-
-  yield* cdp.root.send(Target.setAutoAttach, {
+  const params = {
     autoAttach: true,
-    waitForDebuggerOnStart,
+    waitForDebuggerOnStart: opts?.waitForDebuggerOnStart ?? false,
     flatten: true,
-  });
+  };
 
-  const setAutoAttachOnSession = (
-    sessionId: SessionId,
-  ): Effect.Effect<void, CdpError> =>
-    cdp.session(sessionId).send(Target.setAutoAttach, {
-      autoAttach: true,
-      waitForDebuggerOnStart,
-      flatten: true,
-    });
-
-  const subscription = cdp.events.pipe(
+  const subscribe = cdp.events.pipe(
     Stream.filter((event) => event.method === Target.attachedToTarget.method),
-    Stream.runForEach((event) =>
-      Effect.gen(function* () {
-        const decoded = decodeAttachedToTargetParams(event.params);
-        if (decoded._tag === "None") {
-          return;
-        }
-        yield* setAutoAttachOnSession(
-          SessionId.makeUnsafe(decoded.value.sessionId),
-        );
-      }),
+    Stream.filterMap((event) => decodeAttachedToTargetParams(event.params)),
+    Stream.runForEach(({ sessionId }) =>
+      cdp
+        .session(SessionId.makeUnsafe(sessionId))
+        .send(Target.setAutoAttach, params)
+        .pipe(
+          Effect.catchTag("CdpDisconnected", (error) =>
+            error.reason === "TargetDetached"
+              ? Effect.void
+              : Effect.fail(error),
+          ),
+        ),
     ),
   );
 
-  yield* Effect.forkScoped(subscription);
+  // Chromium can emit existing targets before acknowledging setAutoAttach.
+  const listener = yield* Effect.forkScoped(subscribe, {
+    startImmediately: true,
+  });
+  yield* cdp.root
+    .send(Target.setAutoAttach, params)
+    .pipe(Effect.onError(() => Fiber.interrupt(listener)));
 });

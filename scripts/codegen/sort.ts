@@ -1,28 +1,15 @@
-import type {
-  CommandDef,
-  Domain,
-  EventDef,
-  Protocol,
-  TypeDef,
-} from "./types.js";
-
-const compareText = (left: string, right: string): number =>
-  left.localeCompare(right, "en");
-
-const sortTypes = (types: Array<TypeDef>): Array<TypeDef> =>
-  [...types].sort((left, right) => compareText(left.id, right.id));
-
-const sortCommands = (commands: Array<CommandDef>): Array<CommandDef> =>
-  [...commands].sort((left, right) => compareText(left.name, right.name));
-
-const sortEvents = (events: Array<EventDef>): Array<EventDef> =>
-  [...events].sort((left, right) => compareText(left.name, right.name));
+import { compareText } from "./refs.js";
+import type { Domain, Protocol } from "./types.js";
 
 const sortDomain = (domain: Domain): Domain => ({
   ...domain,
-  types: sortTypes(domain.types),
-  commands: sortCommands(domain.commands),
-  events: sortEvents(domain.events),
+  types: domain.types.toSorted((left, right) => compareText(left.id, right.id)),
+  commands: domain.commands.toSorted((left, right) =>
+    compareText(left.name, right.name),
+  ),
+  events: domain.events.toSorted((left, right) =>
+    compareText(left.name, right.name),
+  ),
 });
 
 export function sortProtocol(protocol: Protocol): Protocol {

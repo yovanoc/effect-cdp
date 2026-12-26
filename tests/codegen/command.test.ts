@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { emitCommand } from "../../scripts/codegen/emit/command.js";
 import { emitEvent } from "../../scripts/codegen/emit/event.js";
 

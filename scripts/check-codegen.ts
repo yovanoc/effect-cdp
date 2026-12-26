@@ -1,9 +1,10 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import type { Schema } from "effect";
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping.js";
-import * as DOM from "../src/generated/DOM.js";
-import * as Page from "../src/generated/Page.js";
-import * as Runtime from "../src/generated/Runtime.js";
+import type * as DOM from "../src/generated/DOM.js";
+import type * as Page from "../src/generated/Page.js";
+import type * as Runtime from "../src/generated/Runtime.js";
+import { syncGenerated } from "./codegen.js";
 
 type Command = ProtocolMapping.Commands;
 type CommandName = keyof Command;
@@ -47,12 +48,8 @@ type ActualShape<Expected, Actual> =
   IsUnknown<Actual> extends true
     ? ProtocolShape<Expected>
     : undefined extends Actual
-      ?
-          | ActualShape<
-              Exclude<Expected, undefined>,
-              Exclude<Actual, undefined>
-            >
-          | undefined
+      ? | ActualShape<Exclude<Expected, undefined>, Exclude<Actual, undefined>>
+        | undefined
       : Expected extends ReadonlyArray<infer ExpectedItem>
         ? Actual extends ReadonlyArray<infer ActualItem>
           ? ReadonlyArray<ActualShape<ExpectedItem, ActualItem>>
@@ -106,27 +103,9 @@ export const pageNavigateResult: AssertMatches<
   "Page.navigate"
 > = true;
 
-const check = spawnSync("bun", ["run", "ts:check"], {
-  cwd: process.cwd(),
-  encoding: "utf8",
-  stdio: "pipe",
+await syncGenerated(true);
+execFileSync(process.execPath, ["run", "ts:check"], {
+  cwd: new URL("..", import.meta.url),
+  stdio: "inherit",
 });
-
-const output = `${check.stdout}${check.stderr}`;
-const mismatches = new Set(
-  output.match(/MISMATCH [A-Za-z]+\.[A-Za-z]+/g) ?? [],
-);
-
-if (mismatches.size > 0) {
-  for (const mismatch of mismatches) {
-    console.error(mismatch);
-  }
-  process.exit(1);
-}
-
-if (check.status !== 0) {
-  process.stderr.write(output);
-  process.exit(check.status ?? 1);
-}
-
 console.log("codegen check OK");

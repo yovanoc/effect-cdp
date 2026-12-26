@@ -108,7 +108,8 @@ export const seekAnimations = {
   method: "Animation.seekAnimations" as const,
   params: Schema.Struct({
     animations: Schema.Array(Schema.String),
-    currentTime: Schema.Finite,
+    currentTime: Schema.optional(Schema.Finite),
+    currentTimes: Schema.optional(Schema.Array(Schema.Finite)),
   }).annotate({ identifier: "Animation.seekAnimations.params" }),
   result: Schema.Struct({}).annotate({
     identifier: "Animation.seekAnimations.result",

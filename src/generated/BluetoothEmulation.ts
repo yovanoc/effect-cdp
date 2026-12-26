@@ -213,6 +213,19 @@ export const simulateGATTDisconnection = {
   }),
 } as const;
 
+export const simulateGATTMtuChange = {
+  method: "BluetoothEmulation.simulateGATTMtuChange" as const,
+  params: Schema.Struct({
+    address: Schema.String,
+    mtu: Schema.Int,
+  }).annotate({
+    identifier: "BluetoothEmulation.simulateGATTMtuChange.params",
+  }),
+  result: Schema.Struct({}).annotate({
+    identifier: "BluetoothEmulation.simulateGATTMtuChange.result",
+  }),
+} as const;
+
 export const simulateGATTOperationResponse = {
   method: "BluetoothEmulation.simulateGATTOperationResponse" as const,
   params: Schema.Struct({

@@ -85,7 +85,6 @@ export const CookieBlockedReason = Schema.Literals([
   "SameSiteNoneInsecure",
   "UserPreferences",
   "ThirdPartyPhaseout",
-  "ThirdPartyBlockedInFirstPartySet",
   "UnknownError",
   "SchemefulSameSiteStrict",
   "SchemefulSameSiteLax",
@@ -152,7 +151,6 @@ export const SetCookieBlockedReason = Schema.Literals([
   "SameSiteNoneInsecure",
   "UserPreferences",
   "ThirdPartyPhaseout",
-  "ThirdPartyBlockedInFirstPartySet",
   "SyntaxError",
   "SchemeNotSupported",
   "OverwriteSecure",
@@ -197,6 +195,7 @@ export const ResourceType = Schema.Literals([
   "CSPViolationReport",
   "Preflight",
   "FedCM",
+  "EmailVerification",
   "Other",
 ]).annotate({ identifier: "Network.ResourceType" });
 
@@ -548,11 +547,15 @@ export const DeviceBoundSessionFetchResult = Schema.Literals([
   "FailedToUnwrapKey",
   "SessionDeletedDuringRefresh",
   "CrossOriginRegistrationSiteNotIncluded",
-  "InvalidPreProvisionedKeyInitiatorMissing",
   "PreProvisionedKeyAccessNotGranted",
   "PreProvisionedKeyNotFound",
   "AttestationCertificationError",
   "AttestationSigningError",
+  "FederatedRegistrationRedirected",
+  "CrossSiteRefreshSessionConfig",
+  "PreProvisionedKeyInUse",
+  "PreProvisionedKeyDeletedDuringRegistration",
+  "CrossSiteRegistrationSessionConfig",
 ]).annotate({ identifier: "Network.DeviceBoundSessionFetchResult" });
 
 export const CreationEventDetails = Schema.Struct({
@@ -674,6 +677,7 @@ export const Initiator = Schema.Struct({
     "SignedExchange",
     "preflight",
     "FedCM",
+    "EmailVerification",
     "other",
   ]),
   stack: Schema.optional(Runtime.StackTrace),
@@ -690,6 +694,7 @@ export const LoaderId = Schema.String.annotate({
 export const LoadNetworkResourceOptions = Schema.Struct({
   disableCache: Schema.Boolean,
   includeCredentials: Schema.Boolean,
+  loaderId: Schema.optional(LoaderId),
 }).annotate({ identifier: "Network.LoadNetworkResourceOptions" });
 
 export const LoadNetworkResourcePageResult = Schema.Struct({
@@ -732,6 +737,7 @@ export const RefreshEventDetails = Schema.Struct({
     "RefreshedAsWaiter",
     "TransientSigningError",
     "InScopeRefreshNotYetNeeded",
+    "Canceled",
   ]),
   fetchResult: Schema.optional(DeviceBoundSessionFetchResult),
   newSession: Schema.optional(DeviceBoundSession),
@@ -821,6 +827,7 @@ export const Request = Schema.Struct({
   trustTokenParams: Schema.optional(TrustTokenParams),
   isSameSite: Schema.optional(Schema.Boolean),
   isAdRelated: Schema.optional(Schema.Boolean),
+  adProvenance: Schema.optional(AdProvenance),
 }).annotate({ identifier: "Network.Request" });
 
 export const SecurityIsolationStatus = Schema.Struct({
@@ -883,6 +890,7 @@ export const TerminationEventDetails = Schema.Struct({
     "InvalidSessionParams",
     "RefreshFatalError",
     "DevTools",
+    "Replaced",
   ]),
 }).annotate({ identifier: "Network.TerminationEventDetails" });
 
@@ -1038,6 +1046,7 @@ export const emulateNetworkConditionsByRule = {
     offline: Schema.optional(Schema.Boolean),
     emulateOfflineServiceWorker: Schema.optional(Schema.Boolean),
     matchedNetworkConditions: Schema.Array(NetworkConditions),
+    blockP2P: Schema.optional(Schema.Boolean),
   }).annotate({ identifier: "Network.emulateNetworkConditionsByRule.params" }),
   result: Schema.Struct({
     ruleIds: Schema.Array(Schema.String),
@@ -1511,6 +1520,7 @@ export const directUDPSocketJoinedMulticastGroup = {
   params: Schema.Struct({
     identifier: RequestId,
     IPAddress: Schema.String,
+    sourceAddress: Schema.optional(Schema.String),
   }).annotate({
     identifier: "Network.directUDPSocketJoinedMulticastGroup.params",
   }),
@@ -1522,6 +1532,7 @@ export const directUDPSocketLeftMulticastGroup = {
   params: Schema.Struct({
     identifier: RequestId,
     IPAddress: Schema.String,
+    sourceAddress: Schema.optional(Schema.String),
   }).annotate({
     identifier: "Network.directUDPSocketLeftMulticastGroup.params",
   }),
@@ -1570,6 +1581,9 @@ export const loadingFinished = {
     requestId: RequestId,
     timestamp: MonotonicTime,
     encodedDataLength: Schema.Finite,
+    /** @experimental Size of the response body before removing content encodings.
+    Includes cached bodies, but excludes headers and transfer framing. */
+    encodedBodyLength: Schema.optional(Schema.Finite),
   }).annotate({ identifier: "Network.loadingFinished.params" }),
 } as const;
 

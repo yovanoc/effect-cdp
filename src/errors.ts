@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Cause, Schema } from "effect";
 
 import { CdpRequestId, SessionId } from "./types.js";
 
@@ -27,6 +27,21 @@ export class CdpDecodeError extends Schema.TaggedError<CdpDecodeError>()(
     parseError: Schema.String,
   },
 ) {}
+
+export const decodeError =
+  (raw: unknown) =>
+  (error: Schema.SchemaError): CdpDecodeError => {
+    let rendered: string;
+    try {
+      rendered = JSON.stringify(raw) ?? String(raw);
+    } catch {
+      rendered = "<unserializable>";
+    }
+    return new CdpDecodeError({
+      raw: rendered,
+      parseError: Cause.pretty(Cause.fail(error)),
+    });
+  };
 
 export class CdpProtocolError extends Schema.TaggedError<CdpProtocolError>()(
   "CdpProtocolError",

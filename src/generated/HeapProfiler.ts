@@ -10,11 +10,9 @@ export interface HeapProfilerSamplingHeapProfileNodeType {
   readonly callFrame: Schema.Schema.Type<typeof Runtime.CallFrame>;
   readonly selfSize: number;
   readonly id: number;
-  readonly children: ReadonlyArray<
-    Schema.Schema.Type<typeof SamplingHeapProfileNode>
-  >;
+  readonly children: ReadonlyArray<HeapProfilerSamplingHeapProfileNodeType>;
 }
-export const SamplingHeapProfileNode: Schema.Schema<HeapProfilerSamplingHeapProfileNodeType> =
+export const SamplingHeapProfileNode: Schema.Codec<HeapProfilerSamplingHeapProfileNodeType> =
   Schema.suspend(() =>
     Schema.Struct({
       callFrame: Runtime.CallFrame,

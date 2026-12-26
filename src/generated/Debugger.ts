@@ -42,6 +42,9 @@ export const Scope = Schema.Struct({
   name: Schema.optional(Schema.String),
   startLocation: Schema.optional(Location),
   endLocation: Schema.optional(Location),
+  emptyReason: Schema.optional(
+    Schema.Literals(["no-variables", "all-unavailable"]),
+  ),
 }).annotate({ identifier: "Debugger.Scope" });
 
 export const CallFrame = Schema.Struct({
@@ -169,6 +172,19 @@ export const getPossibleBreakpoints = {
   result: Schema.Struct({
     locations: Schema.Array(BreakLocation),
   }).annotate({ identifier: "Debugger.getPossibleBreakpoints.result" }),
+} as const;
+
+/** @experimental Returns the current scope chain of the given call frame. Unlike the scope chain reported
+with the `paused` event, it reflects changes made to variables since then (e.g. via
+`evaluateOnCallFrame` or `setVariableValue`). */
+export const getScopeChain = {
+  method: "Debugger.getScopeChain" as const,
+  params: Schema.Struct({
+    callFrameId: CallFrameId,
+  }).annotate({ identifier: "Debugger.getScopeChain.params" }),
+  result: Schema.Struct({
+    scopeChain: Schema.Array(Scope),
+  }).annotate({ identifier: "Debugger.getScopeChain.result" }),
 } as const;
 
 export const getScriptSource = {
@@ -504,6 +520,10 @@ export const stepOver = {
   params: Schema.Struct({
     /** @experimental The skipList specifies location ranges that should be skipped on step over. */
     skipList: Schema.optional(Schema.Array(LocationRange)),
+    /** @experimental Functions whose source range lies within one of the enterRanges are
+    entered as if by stepInto, even when they are called (directly or
+    indirectly) from a call that is stepped over. */
+    enterRanges: Schema.optional(Schema.Array(LocationRange)),
   }).annotate({ identifier: "Debugger.stepOver.params" }),
   result: Schema.Struct({}).annotate({
     identifier: "Debugger.stepOver.result",

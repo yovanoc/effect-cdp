@@ -17,10 +17,10 @@ export interface MediaPlayerErrorType {
   readonly stack: ReadonlyArray<
     Schema.Schema.Type<typeof PlayerErrorSourceLocation>
   >;
-  readonly cause: ReadonlyArray<Schema.Schema.Type<typeof PlayerError>>;
+  readonly cause: ReadonlyArray<MediaPlayerErrorType>;
   readonly data: Schema.Schema.Type<typeof Schema.Json>;
 }
-export const PlayerError: Schema.Schema<MediaPlayerErrorType> = Schema.suspend(
+export const PlayerError: Schema.Codec<MediaPlayerErrorType> = Schema.suspend(
   () =>
     Schema.Struct({
       errorType: Schema.String,

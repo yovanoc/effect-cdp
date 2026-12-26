@@ -40,9 +40,9 @@ export interface IndexedDBKeyType {
   readonly number?: number | undefined;
   readonly string?: string | undefined;
   readonly date?: number | undefined;
-  readonly array?: ReadonlyArray<Schema.Schema.Type<typeof Key>> | undefined;
+  readonly array?: ReadonlyArray<IndexedDBKeyType> | undefined;
 }
-export const Key: Schema.Schema<IndexedDBKeyType> = Schema.suspend(() =>
+export const Key: Schema.Codec<IndexedDBKeyType> = Schema.suspend(() =>
   Schema.Struct({
     type: Schema.Literals(["number", "string", "date", "array"]),
     number: Schema.optional(Schema.Finite),

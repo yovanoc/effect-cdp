@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { emitJSDoc } from "../../scripts/codegen/emit/jsdoc.js";
 
 describe("emitJSDoc", () => {

@@ -1,15 +1,21 @@
-import { Effect, Layer, Random, Schema, Scope } from "effect";
-import { Socket } from "effect/unstable/socket";
+import { Effect, Layer, Predicate, Schema } from "effect";
+import { Socket } from "effect/socket";
 import { Cdp } from "../Cdp.js";
-import { CdpConfig } from "../CdpConfig.js";
-import { CdpConnection } from "../CdpConnection.js";
+import type { CdpConfig } from "../CdpConfig.js";
 
-class WsImportFailed extends Schema.TaggedError<WsImportFailed>()(
-  "WsImportFailed",
-  {
-    reason: Schema.String,
-  },
-) {}
+export class WebSocketDependencyMissing extends Schema.TaggedError<
+  WebSocketDependencyMissing,
+  { readonly brand: unique symbol }
+>()("WebSocketDependencyMissing", { cause: Schema.Defect() }) {
+  override readonly message =
+    'Could not load "ws". Install it: bun add ws (or npm install ws).';
+}
+
+const openError = (cause: unknown, status?: number) =>
+  new Socket.SocketOpenError({ kind: "Unknown", cause, status });
+
+const closeWebSocket = (ws: Socket.WebSocketLike) =>
+  Effect.try(() => ws.close(1000)).pipe(Effect.ignore);
 
 /**
  * Creates a CDP layer that connects with custom WebSocket headers.
@@ -28,109 +34,96 @@ class WsImportFailed extends Schema.TaggedError<WsImportFailed>()(
  */
 export const layerWithAuthHeaders = (
   config: typeof CdpConfig.Type,
-  headers: Record<string, string>,
-): Layer.Layer<Cdp, never, never> =>
-  Layer.effect(Cdp, Cdp.make()).pipe(
-    Layer.provide(CdpConnection.layer(config, makeWsConstructorLayer(headers))),
-    Layer.orDie,
+  headers: Readonly<Record<string, string>>,
+): Layer.Layer<Cdp, WebSocketDependencyMissing> =>
+  Layer.unwrap(
+    Effect.tryPromise({
+      try: () => import("ws"),
+      catch: (cause) => new WebSocketDependencyMissing({ cause }),
+    }).pipe(
+      Effect.map(({ default: WebSocket }) =>
+        Cdp.layerWithSocket(
+          config,
+          Socket.fromWebSocket(
+            Effect.acquireRelease(
+              Effect.try({
+                try: () =>
+                  new WebSocket(config.webSocketDebuggerUrl, { headers }),
+                catch: (cause) =>
+                  new Socket.SocketError({ reason: openError(cause) }),
+              }),
+              closeWebSocket,
+            ),
+            { openTimeout: "30 seconds" },
+          ),
+        ),
+      ),
+    ),
   );
 
-const makeWsConstructorLayer = (
-  headers: Record<string, string>,
-): Layer.Layer<Socket.WebSocketConstructor> =>
-  Layer.effect(
-    Socket.WebSocketConstructor,
-    Effect.gen(function* () {
-      const wsModule = yield* Effect.tryPromise({
-        try: () => import("ws"),
-        catch: (e) =>
-          new WsImportFailed({
-            reason:
-              `Failed to import "ws". Install it: bun add ws. ` +
-              `Original error: ${String(e)}`,
-          }),
-      }).pipe(Effect.catchTag("WsImportFailed", Effect.die));
-      const WS = wsModule.default ?? wsModule.WebSocket ?? wsModule;
-      return (url: string, _protocols?: string | Array<string>) => {
-        // SAFETY: `ws` implements the WebSocket surface consumed by Effect's socket bridge.
-        return new WS(url, { headers }) as unknown as globalThis.WebSocket;
-      };
-    }),
-  );
+interface WorkersWebSocket extends Socket.WebSocketLike {
+  accept(): void;
+}
 
-class WebSocketUpgradeFailed extends Schema.TaggedError<WebSocketUpgradeFailed>()(
-  "WebSocketUpgradeFailed",
-  {
-    status: Schema.Int,
-    body: Schema.String,
-  },
-) {}
-
-const generateWebSocketKey = Effect.fnUntraced(function* () {
-  const bytes = yield* Effect.all(
-    Array.from({ length: 16 }, () => Random.nextIntBetween(0, 256)),
-  );
-  return btoa(String.fromCharCode(...bytes));
-});
+const WorkersWebSocket = Schema.declare<WorkersWebSocket>(
+  (input): input is WorkersWebSocket =>
+    Predicate.isObject(input) &&
+    typeof input["readyState"] === "number" &&
+    typeof input["accept"] === "function" &&
+    typeof input["addEventListener"] === "function" &&
+    typeof input["removeEventListener"] === "function" &&
+    typeof input["send"] === "function" &&
+    typeof input["close"] === "function",
+).annotate({ identifier: "WorkersWebSocket" });
 
 const fetchCloudflareWebSocket = Effect.fnUntraced(function* (
-  httpUrl: string,
-  headers: Record<string, string>,
+  url: string,
+  headers: Readonly<Record<string, string>>,
 ) {
-  const key = yield* generateWebSocketKey();
+  const endpoint = URL.parse(url);
+  if (
+    endpoint === null ||
+    !["ws:", "wss:", "http:", "https:"].includes(endpoint.protocol)
+  ) {
+    return yield* openError("Expected an absolute WebSocket or HTTP URL");
+  }
+  if (endpoint.protocol === "wss:") endpoint.protocol = "https:";
+  if (endpoint.protocol === "ws:") endpoint.protocol = "http:";
 
   const response = yield* Effect.tryPromise({
-    try: () =>
-      fetch(httpUrl, {
-        headers: {
-          Upgrade: "websocket",
-          Connection: "Upgrade",
-          "Sec-WebSocket-Key": key,
-          "Sec-WebSocket-Version": "13",
-          ...headers,
-        },
-      }),
-    catch: (cause) => new Socket.SocketOpenError({ kind: "Unknown", cause }),
+    try: (signal) => {
+      const requestHeaders = new Headers(headers);
+      requestHeaders.set("Upgrade", "websocket");
+      return fetch(endpoint, {
+        headers: requestHeaders,
+        redirect: "manual",
+        signal,
+      });
+    },
+    catch: openError,
   });
 
   if (response.status !== 101) {
-    const body = yield* Effect.promise(() => response.text().catch(() => ""));
-
-    return yield* new WebSocketUpgradeFailed({
-      status: response.status,
-      body: body.slice(0, 200),
-    });
+    yield* Effect.tryPromise(
+      () => response.body?.cancel() ?? Promise.resolve(),
+    ).pipe(Effect.ignore);
+    return yield* openError(
+      "Workers WebSocket upgrade rejected",
+      response.status,
+    );
   }
 
-  // SAFETY: Cloudflare's 101 response carries a non-standard `webSocket` property.
-  const ws = (response as unknown as { webSocket?: WebSocket }).webSocket;
-
-  if (!ws) {
-    return yield* new WebSocketUpgradeFailed({
-      status: response.status,
-      body: "Response missing WebSocket",
-    });
-  }
-
-  // SAFETY: Cloudflare's WebSocket exposes `accept` on upgraded responses.
-  (ws as unknown as { accept(): void }).accept();
-
-  return ws;
-});
-
-const makeCloudflareSocket = (
-  httpUrl: string,
-  headers: Record<string, string>,
-): Effect.Effect<Socket.Socket, never, Scope.Scope> =>
-  Effect.acquireRelease(fetchCloudflareWebSocket(httpUrl, headers), (ws) =>
-    Effect.sync(() => ws.close(1000, "cleanup")),
+  return yield* Schema.decodeUnknownEffect(WorkersWebSocket)(
+    "webSocket" in response ? response.webSocket : undefined,
   ).pipe(
-    Effect.flatMap((ws) => Socket.fromWebSocket(Effect.succeed(ws))),
-    Effect.catchTags({
-      SocketOpenError: Effect.die,
-      WebSocketUpgradeFailed: Effect.die,
-    }),
+    Effect.mapError(() =>
+      openError(
+        "Workers upgrade response missing an accept-capable WebSocket",
+        101,
+      ),
+    ),
   );
+});
 
 /**
  * Creates a CDP layer for Cloudflare Workers using the native
@@ -142,7 +135,6 @@ const makeCloudflareSocket = (
  *
  * @example
  * ```ts
- * import { Cdp } from "effect-cdp"
  * import { layerCloudflare } from "effect-cdp/layers/AuthWebSocket"
  *
  * const cdpLayer = layerCloudflare(config, { Authorization: "Bearer my-token" })
@@ -152,9 +144,19 @@ const makeCloudflareSocket = (
  */
 export const layerCloudflare = (
   config: typeof CdpConfig.Type,
-  headers: Record<string, string>,
-): Layer.Layer<Cdp, never, never> =>
-  Cdp.layerWithSocket(
-    config,
-    makeCloudflareSocket(config.webSocketDebuggerUrl, headers),
+  headers: Readonly<Record<string, string>>,
+): Layer.Layer<Cdp, Socket.SocketOpenError> =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const ws = yield* Effect.acquireRelease(
+        fetchCloudflareWebSocket(config.webSocketDebuggerUrl, headers),
+        closeWebSocket,
+        { interruptible: true },
+      );
+      yield* Effect.try({ try: () => ws.accept(), catch: openError });
+      return Cdp.layerWithSocket(
+        config,
+        Socket.fromWebSocket(Effect.succeed(ws), { disableReconnects: true }),
+      );
+    }),
   );

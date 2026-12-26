@@ -2,8 +2,9 @@ import { Cause, Context, Effect, Layer, Schema } from "effect";
 import {
   FetchHttpClient,
   HttpClient,
+  HttpClientError,
   HttpClientResponse,
-} from "effect/unstable/http";
+} from "effect/http";
 
 import type { CdpConfig } from "../CdpConfig.js";
 import { CdpDecodeError } from "../errors.js";
@@ -49,87 +50,76 @@ const deriveHttpBase = (webSocketDebuggerUrl: string): string => {
   return `${protocol}//${url.host}`;
 };
 
+const decodeBody = <S extends Schema.Top>(schema: S) => {
+  const decode = Schema.decodeEffect(Schema.fromJsonString(schema));
+  return (response: HttpClientResponse.HttpClientResponse) =>
+    response.text.pipe(
+      Effect.flatMap((raw) =>
+        decode(raw).pipe(
+          Effect.mapError(
+            (error) =>
+              new CdpDecodeError({
+                raw,
+                parseError: Cause.pretty(Cause.fail(error)),
+              }),
+          ),
+        ),
+      ),
+    );
+};
+
+type DiscoveryError = CdpDecodeError | HttpClientError.HttpClientError;
+
 export class HttpDiscovery extends Context.Service<
   HttpDiscovery,
   {
-    readonly version: Effect.Effect<CdpVersionInfo, CdpDecodeError>;
-    readonly list: Effect.Effect<ReadonlyArray<CdpTargetInfo>, CdpDecodeError>;
+    readonly version: Effect.Effect<CdpVersionInfo, DiscoveryError>;
+    readonly list: Effect.Effect<ReadonlyArray<CdpTargetInfo>, DiscoveryError>;
     readonly newTab: (
       url?: string,
-    ) => Effect.Effect<CdpTargetInfo, CdpDecodeError>;
-    readonly close: (targetId: TargetId) => Effect.Effect<void, CdpDecodeError>;
+    ) => Effect.Effect<CdpTargetInfo, DiscoveryError>;
+    readonly close: (
+      targetId: TargetId,
+    ) => Effect.Effect<void, HttpClientError.HttpClientError>;
   }
 >()("effect-cdp/discovery/HttpDiscovery") {
-  static readonly make = (
+  static readonly make = Effect.fnUntraced(function* (
     config: typeof CdpConfig.Type,
-  ): Effect.Effect<HttpDiscovery["Service"], never, HttpClient.HttpClient> =>
-    Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient;
-      const baseUrl = deriveHttpBase(config.webSocketDebuggerUrl);
+  ) {
+    const client = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.filterStatusOk,
+    );
+    const baseUrl = deriveHttpBase(config.webSocketDebuggerUrl);
 
-      const decodeBody = <S extends Schema.Top>(
-        schema: S,
-        response: HttpClientResponse.HttpClientResponse,
-      ): Effect.Effect<S["Type"], CdpDecodeError, S["DecodingServices"]> =>
-        HttpClientResponse.schemaBodyJson(schema)(response).pipe(
-          Effect.catchTags({
-            SchemaError: (error) =>
-              response.text.pipe(
-                Effect.orElseSucceed(() => ""),
-                Effect.flatMap(
-                  (raw) =>
-                    new CdpDecodeError({
-                      raw,
-                      parseError: Cause.pretty(Cause.fail(error)),
-                    }),
-                ),
-              ),
-            HttpClientError: Effect.die,
-          }),
-        );
-
-      const version = Effect.fn("HttpDiscovery.version")(function* () {
-        const response = yield* client
-          .get(`${baseUrl}/json/version`)
-          .pipe(Effect.catchTag("HttpClientError", Effect.die));
-        return yield* decodeBody(CdpVersionInfo, response);
-      });
-
-      const list = Effect.fn("HttpDiscovery.list")(function* () {
-        const response = yield* client
-          .get(`${baseUrl}/json/list`)
-          .pipe(Effect.catchTag("HttpClientError", Effect.die));
-        return yield* decodeBody(CdpTargetInfoArray, response);
-      });
-
-      const newTab = Effect.fn("HttpDiscovery.newTab")(function* (
-        url?: string,
-      ) {
-        const path =
-          url === undefined
-            ? `${baseUrl}/json/new`
-            : `${baseUrl}/json/new?${encodeURIComponent(url)}`;
-        const response = yield* client
-          .put(path)
-          .pipe(Effect.catchTag("HttpClientError", Effect.die));
-        return yield* decodeBody(CdpTargetInfo, response);
-      });
-
-      const close = Effect.fn("HttpDiscovery.close")(function* (
-        targetId: TargetId,
-      ) {
-        yield* client
-          .get(`${baseUrl}/json/close/${targetId}`)
-          .pipe(Effect.catchTag("HttpClientError", Effect.die));
-      });
-
-      return HttpDiscovery.of({
-        version: version(),
-        list: list(),
-        newTab: (url?: string) => newTab(url),
-        close: (targetId: TargetId) => close(targetId),
-      });
+    return HttpDiscovery.of({
+      version: client
+        .get(`${baseUrl}/json/version`)
+        .pipe(
+          Effect.flatMap(decodeBody(CdpVersionInfo)),
+          Effect.withSpan("HttpDiscovery.version"),
+        ),
+      list: client
+        .get(`${baseUrl}/json/list`)
+        .pipe(
+          Effect.flatMap(decodeBody(CdpTargetInfoArray)),
+          Effect.withSpan("HttpDiscovery.list"),
+        ),
+      newTab: Effect.fn("HttpDiscovery.newTab")((url?: string) =>
+        client
+          .put(
+            url === undefined
+              ? `${baseUrl}/json/new`
+              : `${baseUrl}/json/new?${encodeURIComponent(url)}`,
+          )
+          .pipe(Effect.flatMap(decodeBody(CdpTargetInfo))),
+      ),
+      close: Effect.fn("HttpDiscovery.close")((targetId: TargetId) =>
+        client
+          .get(`${baseUrl}/json/close/${encodeURIComponent(targetId)}`)
+          .pipe(Effect.asVoid),
+      ),
     });
+  });
 
   static readonly layer = (
     config: typeof CdpConfig.Type,
