@@ -265,8 +265,11 @@ const main = Effect.gen(function* () {
           ? Effect.void
           : discovery.close(TargetId.makeUnsafe(tab.id)),
     );
-  }).pipe(Effect.provide(HttpDiscovery.layer(bootstrap)));
+  }).pipe(
+    Effect.provide(HttpDiscovery.layer(bootstrap)),
+    Effect.timeout("25 seconds"),
+  );
   yield* Effect.log(`OK ${mode}`);
-}).pipe(Effect.scoped, Effect.timeout("25 seconds"));
+}).pipe(Effect.scoped);
 
 BunRuntime.runMain(main);

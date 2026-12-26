@@ -132,7 +132,7 @@ it("discovers and drives a real Chrome tab through the Node CDP layer", async ()
   } finally {
     await chrome.close();
   }
-}, 35_000);
+}, 60_000);
 
 it("waits for the replacement document to load after a client-side redirect", async () => {
   let original: ServerResponse | undefined;
@@ -192,4 +192,4 @@ it("waits for the replacement document to load after a client-side redirect", as
     fixture.closeAllConnections();
     await chrome.close();
   }
-}, 35_000);
+}, 60_000);

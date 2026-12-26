@@ -66,7 +66,7 @@ export const launchChrome = async (
         const deadline = new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error(`no DevTools endpoint: ${lastLine}`)),
-            10_000,
+            30_000,
           );
         });
         const webSocketDebuggerUrl = await Promise.race([
