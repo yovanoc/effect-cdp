@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { emitTypeDef, emitTypeRef } from "../../scripts/codegen/emit/schema.js";
 
 describe("emitTypeRef", () => {
@@ -28,7 +28,7 @@ describe("emitTypeRef", () => {
 
   it("object with properties → Schema.Struct", () => {
     const result = emitTypeRef(
-      { type: "object", properties: [{ name: "url", type: "string" }] } as any,
+      { type: "object", properties: [{ name: "url", type: "string" }] },
       "Page",
     );
     expect(result).toContain("Schema.Struct");
@@ -59,16 +59,14 @@ describe("emitTypeRef", () => {
   });
 
   it("enum inline", () => {
-    const result = emitTypeRef({ enum: ["foo", "bar"] } as any, "Page");
+    const result = emitTypeRef({ enum: ["foo", "bar"] }, "Page");
     expect(result).toContain("Schema.Literals");
     expect(result).toContain('"foo"');
     expect(result).toContain('"bar"');
   });
 
-  it("unknown type falls back to Schema.Json", () => {
-    expect(emitTypeRef({ type: "unknown-type" } as any, "Page")).toBe(
-      "Schema.Json",
-    );
+  it("missing type falls back to Schema.Json", () => {
+    expect(emitTypeRef({}, "Page")).toBe("Schema.Json");
   });
 });
 
@@ -86,7 +84,7 @@ describe("emitTypeDef", () => {
         id: "TransitionType",
         type: "string",
         enum: ["link", "typed", "auto_bookmark"],
-      } as any,
+      },
       "Page",
     );
     expect(result).toContain("export const TransitionType");
@@ -100,7 +98,7 @@ describe("emitTypeDef", () => {
         id: "Rect",
         type: "object",
         properties: [{ name: "x", type: "number" }],
-      } as any,
+      },
       "Page",
     );
     expect(result).toContain("export const Rect");

@@ -1,28 +1,18 @@
-import {
-  Cause,
-  Context,
-  Duration,
-  Effect,
-  Exit,
-  Layer,
-  Ref,
-  Schema,
-  Scope,
-  Schedule,
-  Stream,
-} from "effect";
-import { Socket } from "effect/unstable/socket";
+import { Context, Effect, Layer, Schema, Stream } from "effect";
+import type { Duration, Scope } from "effect";
+import type { Socket } from "effect/socket";
 
-import { CdpConfig } from "./CdpConfig.js";
+import type { CdpConfig } from "./CdpConfig.js";
 import { CdpConnection } from "./CdpConnection.js";
 import type { SessionRegistry } from "./SessionRegistry.js";
 import {
-  CdpDecodeError,
-  CdpDisconnected,
-  CdpProtocolError,
-  CdpTimeout,
+  type CdpDecodeError,
+  type CdpDisconnected,
+  type CdpProtocolError,
+  type CdpTimeout,
+  decodeError,
 } from "./errors.js";
-import { type RawCdpEvent } from "./internal/eventBus.js";
+import type { RawCdpEvent } from "./internal/eventBus.js";
 import { send as sendInternal } from "./internal/send.js";
 import type { SessionId } from "./types.js";
 
@@ -62,27 +52,7 @@ export interface CdpService {
   readonly root: CdpSession;
   readonly events: Stream.Stream<RawCdpEvent>;
   readonly registry: SessionRegistry["Service"];
-  readonly __testPendingSize?: Effect.Effect<number>;
 }
-
-const renderRaw = (value: unknown): string => {
-  const encoded = JSON.stringify(value);
-  return encoded === undefined ? String(value) : encoded;
-};
-
-const decodeError =
-  (raw: unknown) =>
-  (error: Schema.SchemaError): CdpDecodeError =>
-    new CdpDecodeError({
-      raw: renderRaw(raw),
-      parseError: Cause.pretty(Cause.fail(error)),
-    });
-
-const effectFromExit = <A, E>(exit: Exit.Exit<A, E>): Effect.Effect<A, E> =>
-  Exit.match(exit, {
-    onSuccess: Effect.succeed,
-    onFailure: Effect.failCause,
-  });
 
 const _modNode = "@effect/platform-node";
 const _modBun = "@effect/platform-bun";
@@ -93,46 +63,34 @@ type _BunPlatform = typeof import("@effect/platform-bun");
 export class Cdp extends Context.Service<Cdp, CdpService>()("Cdp", {
   make: Effect.fnUntraced(function* () {
     const connection = yield* CdpConnection;
-    const testMode = process.env["EFFECT_CDP_TEST"] === "1";
-    const pendingCounter = testMode ? yield* Ref.make(0) : undefined;
 
     const sendCommand = Effect.fnUntraced(function* <Params, Result>(
       cmd: CdpCommand<Params, Result>,
       params: Params,
       opts: CdpSendOptions = {},
     ): Effect.fn.Return<Result, CdpError> {
-      const encodedParams = yield* effectFromExit(
-        Schema.encodeExit(
-          cmd.params as Schema.Codec<Params, unknown, never, never>,
-        )(params),
-      ).pipe(Effect.mapError(decodeError(params)));
-      const sendEffect = sendInternal(
-        connection.socket,
+      const encodedParams = yield* Schema.encodeEffect(
+        cmd.params as Schema.Codec<Params, unknown>,
+      )(params).pipe(Effect.mapError(decodeError(params)));
+      const rawResult = yield* sendInternal(
+        connection.writer,
         connection.pending,
         cmd.method,
         encodedParams,
-        opts,
+        {
+          sessionId: opts.sessionId,
+          timeout: opts.timeout ?? connection.defaultTimeout,
+        },
       );
-      const trackedSend =
-        pendingCounter === undefined
-          ? sendEffect
-          : Effect.acquireUseRelease(
-              Ref.update(pendingCounter, (n) => n + 1),
-              () => sendEffect,
-              () => Ref.update(pendingCounter, (n) => n - 1),
-            );
-      const rawResult = yield* trackedSend;
-      return yield* effectFromExit(
-        Schema.decodeUnknownExit(
-          cmd.result as Schema.Codec<Result, unknown, never, never>,
-        )(rawResult),
-      ).pipe(Effect.mapError(decodeError(rawResult)));
+      return yield* Schema.decodeUnknownEffect(
+        cmd.result as Schema.Codec<Result, unknown>,
+      )(rawResult).pipe(Effect.mapError(decodeError(rawResult)));
     });
 
     const allEvents = connection.eventBus.subscribe;
 
     const root: CdpSession = {
-      send: (cmd, params, opts) => sendCommand(cmd, params, opts),
+      send: sendCommand,
       events: allEvents.pipe(
         Stream.filter((event) => event.sessionId === undefined),
       ),
@@ -146,36 +104,22 @@ export class Cdp extends Context.Service<Cdp, CdpService>()("Cdp", {
       ),
     });
 
-    const base: CdpService = {
-      send: (cmd, params, opts) => sendCommand(cmd, params, opts),
+    return {
+      send: sendCommand,
       session,
       root,
       events: allEvents,
       registry: connection.sessionRegistry,
     };
-    return pendingCounter === undefined
-      ? base
-      : { ...base, __testPendingSize: Ref.get(pendingCounter) };
   }),
 }) {
   static readonly layerWithSocket = (
     config: typeof CdpConfig.Type,
     socketEffect: Effect.Effect<Socket.Socket, never, Scope.Scope>,
-  ): Layer.Layer<Cdp, never, never> => {
-    const socket = config.reconnect
-      ? socketEffect.pipe(
-          Effect.retry({
-            schedule: Schedule.exponential(config.reconnect.baseDelay),
-            times: config.reconnect.maxRetries,
-          }),
-        )
-      : socketEffect;
-
-    return Layer.effect(Cdp, Cdp.make()).pipe(
-      Layer.provide(CdpConnection.layerWithSocket(config, socket)),
-      Layer.orDie,
+  ): Layer.Layer<Cdp> =>
+    Layer.effect(Cdp, Cdp.make()).pipe(
+      Layer.provide(CdpConnection.layerWithSocket(config, socketEffect)),
     );
-  };
 
   static readonly layerNode = (
     config: typeof CdpConfig.Type,
@@ -187,7 +131,6 @@ export class Cdp extends Context.Service<Cdp, CdpService>()("Cdp", {
             Layer.provide(
               CdpConnection.layer(config, NodeSocket.layerWebSocketConstructor),
             ),
-            Layer.orDie,
           ),
         ),
       ),
@@ -203,7 +146,6 @@ export class Cdp extends Context.Service<Cdp, CdpService>()("Cdp", {
             Layer.provide(
               CdpConnection.layer(config, BunSocket.layerWebSocketConstructor),
             ),
-            Layer.orDie,
           ),
         ),
       ),

@@ -1,18 +1,13 @@
-import { Cause, Effect, Exit, Schema } from "effect";
+import { Effect, Schema } from "effect";
 
-import type { CdpError, CdpService } from "../Cdp.js";
-import { CdpDecodeError, CdpProtocolError } from "../errors.js";
+import type { CdpService } from "../Cdp.js";
+import { CdpProtocolError, decodeError } from "../errors.js";
 import * as Runtime from "../generated/Runtime.js";
 import type { SessionId } from "../types.js";
 
 export interface EvaluateOptions {
   readonly returnByValue?: boolean;
 }
-
-const renderRaw = (value: unknown): string => {
-  const encoded = JSON.stringify(value);
-  return encoded === undefined ? String(value) : encoded;
-};
 
 export const evaluate = Effect.fnUntraced(function* <A, I>(
   cdp: CdpService,
@@ -34,15 +29,8 @@ export const evaluate = Effect.fnUntraced(function* <A, I>(
     });
   }
 
-  const decoded = Schema.decodeUnknownExit(schema)(response.result.value);
-  return yield* Exit.match(decoded, {
-    onSuccess: (value): Effect.Effect<A, CdpError> => Effect.succeed(value),
-    onFailure: (cause): Effect.Effect<A, CdpError> =>
-      Effect.fail(
-        new CdpDecodeError({
-          raw: renderRaw(response.result.value),
-          parseError: Cause.pretty(cause),
-        }),
-      ),
-  });
+  const value = response.result.value;
+  return yield* Schema.decodeUnknownEffect(schema)(value).pipe(
+    Effect.mapError(decodeError(value)),
+  );
 });

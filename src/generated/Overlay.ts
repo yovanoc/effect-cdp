@@ -107,6 +107,18 @@ export const GridNodeHighlightConfig = Schema.Struct({
   nodeId: DOM.NodeId,
 }).annotate({ identifier: "Overlay.GridNodeHighlightConfig" });
 
+export const ImcbHighlightConfig = Schema.Struct({
+  imcbBorderColor: Schema.optional(DOM.RGBA),
+  imcbBackgroundColor: Schema.optional(DOM.RGBA),
+  insetsBackgroundColor: Schema.optional(DOM.RGBA),
+  insetsHatchColor: Schema.optional(DOM.RGBA),
+  anchorBorderColor: Schema.optional(DOM.RGBA),
+  anchorBackgroundColor: Schema.optional(DOM.RGBA),
+  showPositionAreaGrid: Schema.optional(Schema.Boolean),
+  positionAreaGridLineColor: Schema.optional(DOM.RGBA),
+  positionAreaActiveRegionColor: Schema.optional(DOM.RGBA),
+}).annotate({ identifier: "Overlay.ImcbHighlightConfig" });
+
 export const HighlightConfig = Schema.Struct({
   showInfo: Schema.optional(Schema.Boolean),
   showStyles: Schema.optional(Schema.Boolean),
@@ -129,6 +141,7 @@ export const HighlightConfig = Schema.Struct({
   containerQueryContainerHighlightConfig: Schema.optional(
     ContainerQueryContainerHighlightConfig,
   ),
+  imcbHighlightConfig: Schema.optional(ImcbHighlightConfig),
 }).annotate({ identifier: "Overlay.HighlightConfig" });
 
 export const HingeConfig = Schema.Struct({
@@ -536,6 +549,7 @@ export const inspectNodeRequested = {
   method: "Overlay.inspectNodeRequested" as const,
   params: Schema.Struct({
     backendNodeId: DOM.BackendNodeId,
+    modifiers: Schema.optional(Schema.Int),
   }).annotate({ identifier: "Overlay.inspectNodeRequested.params" }),
 } as const;
 

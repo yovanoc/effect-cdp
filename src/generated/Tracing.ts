@@ -45,10 +45,33 @@ export const TracingBackend = Schema.Literals([
   "system",
 ]).annotate({ identifier: "Tracing.TracingBackend" });
 
+/** @experimental Returns a snapshot of the trace data recorded so far by the active tracing
+session, without stopping it. Data sources are flushed before the snapshot
+is taken. */
+export const clone = {
+  method: "Tracing.clone" as const,
+  params: Schema.Struct({}).annotate({ identifier: "Tracing.clone.params" }),
+  result: Schema.Struct({
+    stream: IO.StreamHandle,
+  }).annotate({ identifier: "Tracing.clone.result" }),
+} as const;
+
 export const end = {
   method: "Tracing.end" as const,
   params: Schema.Struct({}).annotate({ identifier: "Tracing.end.params" }),
   result: Schema.Struct({}).annotate({ identifier: "Tracing.end.result" }),
+} as const;
+
+/** @experimental Flushes the data sources of the active tracing session into its trace
+buffer, e.g. to make data sources that only emit data when flushed (such as
+heap profilers) take a snapshot. The flushed data is part of the trace
+returned by `end` or `clone`. */
+export const flush = {
+  method: "Tracing.flush" as const,
+  params: Schema.Struct({}).annotate({ identifier: "Tracing.flush.params" }),
+  result: Schema.Struct({
+    success: Schema.Boolean,
+  }).annotate({ identifier: "Tracing.flush.result" }),
 } as const;
 
 /** @experimental Gets supported tracing categories. */

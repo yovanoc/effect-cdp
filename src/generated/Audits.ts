@@ -42,10 +42,32 @@ export const BounceTrackingIssueDetails = Schema.Struct({
   trackingSites: Schema.Array(Schema.String),
 }).annotate({ identifier: "Audits.BounceTrackingIssueDetails" });
 
-export const ClientHintIssueReason = Schema.Literals([
-  "MetaTagAllowListInvalidOrigin",
-  "MetaTagModifiedHTML",
-]).annotate({ identifier: "Audits.ClientHintIssueReason" });
+export const BuiltInAIApi = Schema.Literals([
+  "Translator",
+  "LanguageDetector",
+  "LanguageModel",
+  "Summarizer",
+  "Writer",
+  "Rewriter",
+  "Proofreader",
+]).annotate({ identifier: "Audits.BuiltInAIApi" });
+
+export const BuiltInAIIssueReason = Schema.Literals([
+  "UnsupportedLanguage",
+  "UnsupportedDevice",
+  "DisallowedByPolicy",
+  "InvalidStoragePartition",
+  "Offline",
+  "DataSaverEnabled",
+  "MeteredConnectionBlocked",
+  "DownloadFailed",
+  "InsufficientDiskSpace",
+  "LanguagePackLimitExceeded",
+  "ServiceLimitExceeded",
+  "InitializationFailed",
+  "DisabledByUserSetting",
+  "ModelNotAvailable",
+]).annotate({ identifier: "Audits.BuiltInAIIssueReason" });
 
 export const SourceCodeLocation = Schema.Struct({
   scriptId: Schema.optional(Runtime.ScriptId),
@@ -53,6 +75,19 @@ export const SourceCodeLocation = Schema.Struct({
   lineNumber: Schema.Int,
   columnNumber: Schema.Int,
 }).annotate({ identifier: "Audits.SourceCodeLocation" });
+
+export const BuiltInAIIssueDetails = Schema.Struct({
+  api: BuiltInAIApi,
+  reason: BuiltInAIIssueReason,
+  sourceLanguage: Schema.optional(Schema.String),
+  targetLanguage: Schema.optional(Schema.String),
+  sourceCodeLocation: Schema.optional(SourceCodeLocation),
+}).annotate({ identifier: "Audits.BuiltInAIIssueDetails" });
+
+export const ClientHintIssueReason = Schema.Literals([
+  "MetaTagAllowListInvalidOrigin",
+  "MetaTagModifiedHTML",
+]).annotate({ identifier: "Audits.ClientHintIssueReason" });
 
 export const ClientHintIssueDetails = Schema.Struct({
   sourceCodeLocation: SourceCodeLocation,
@@ -114,7 +149,6 @@ export const CookieExclusionReason = Schema.Literals([
   "ExcludeSameSiteLax",
   "ExcludeSameSiteStrict",
   "ExcludeDomainNonASCII",
-  "ExcludeThirdPartyCookieBlockedInFirstPartySet",
   "ExcludeThirdPartyPhaseout",
   "ExcludePortMismatch",
   "ExcludeSchemeMismatch",
@@ -183,6 +217,9 @@ export const ElementAccessibilityIssueReason = Schema.Literals([
   "InteractiveContentOptionChild",
   "InteractiveContentLegendChild",
   "InteractiveContentSummaryDescendant",
+  "AnchorMenuDescendant",
+  "InteractiveContentMenuDescendant",
+  "TextMenuDescendant",
 ]).annotate({ identifier: "Audits.ElementAccessibilityIssueReason" });
 
 export const ElementAccessibilityIssueDetails = Schema.Struct({
@@ -249,6 +286,7 @@ export const EmailVerificationRequestIssueReason = Schema.Literals([
   "TokenVerificationKbInvalidSdHash",
   "TokenVerificationKbMissingCnf",
   "TokenVerificationKbSignatureFailed",
+  "CrossOriginIframeNotSupported",
 ]).annotate({ identifier: "Audits.EmailVerificationRequestIssueReason" });
 
 export const EmailVerificationRequestIssueDetails = Schema.Struct({
@@ -308,6 +346,7 @@ export const FederatedAuthRequestIssueReason = Schema.Literals([
   "UiDismissedNoEmbargo",
   "CorsError",
   "SuppressedBySegmentationPlatform",
+  "PopupBlockedByConnectionAllowlist",
 ]).annotate({ identifier: "Audits.FederatedAuthRequestIssueReason" });
 
 export const FederatedAuthRequestIssueDetails = Schema.Struct({
@@ -345,6 +384,7 @@ export const GenericIssueErrorType = Schema.Literals([
   "ResponseWasBlockedByORB",
   "NavigationEntryMarkedSkippable",
   "BackUINavigationWouldSkipAd",
+  "AdScriptMainFrameNavigationWithoutUserGesture",
   "AutofillAndManualTextPolicyControlledFeaturesInfo",
   "AutofillPolicyControlledFeatureInfo",
   "ManualTextPolicyControlledFeatureInfo",
@@ -353,6 +393,8 @@ export const GenericIssueErrorType = Schema.Literals([
   "FormModelContextMissingToolDescription",
   "FormModelContextRequiredParameterMissingName",
   "FormModelContextParameterMissingName",
+  "GeolocationPromptWithoutUserGesture",
+  "InterestForOnPopoverInvoker",
 ]).annotate({ identifier: "Audits.GenericIssueErrorType" });
 
 export const GenericIssueDetails = Schema.Struct({
@@ -361,7 +403,19 @@ export const GenericIssueDetails = Schema.Struct({
   violatingNodeId: Schema.optional(DOM.BackendNodeId),
   violatingNodeAttribute: Schema.optional(Schema.String),
   request: Schema.optional(AffectedRequest),
+  sourceCodeLocation: Schema.optional(SourceCodeLocation),
 }).annotate({ identifier: "Audits.GenericIssueDetails" });
+
+export const HapticsIssueReason = Schema.Literals([
+  "PermissionsPolicyBlocked",
+  "UserActivationRequired",
+]).annotate({ identifier: "Audits.HapticsIssueReason" });
+
+export const HapticsIssueDetails = Schema.Struct({
+  reason: HapticsIssueReason,
+  frame: AffectedFrame,
+  sourceCodeLocation: Schema.optional(SourceCodeLocation),
+}).annotate({ identifier: "Audits.HapticsIssueDetails" });
 
 export const HeavyAdReason = Schema.Literals([
   "NetworkTotalLimit",
@@ -405,12 +459,16 @@ export const InspectorIssueCode = Schema.Literals([
   "SRIMessageSignatureIssue",
   "UnencodedDigestIssue",
   "ConnectionAllowlistIssue",
-  "UserReidentificationIssue",
   "PermissionElementIssue",
   "PerformanceIssue",
   "SelectivePermissionsInterventionIssue",
   "EmailVerificationRequestIssue",
   "LazyLoadImageIssue",
+  "WebInstallIssue",
+  "ViewportFitCoverMissingSafeAreaInsetTopIssue",
+  "WebMCPToolRejectionIssue",
+  "BuiltInAIIssue",
+  "HapticsIssue",
 ]).annotate({ identifier: "Audits.InspectorIssueCode" });
 
 export const LazyLoadImageIssueDetails = Schema.Struct({
@@ -658,17 +716,43 @@ export const UnencodedDigestIssueDetails = Schema.Struct({
   request: AffectedRequest,
 }).annotate({ identifier: "Audits.UnencodedDigestIssueDetails" });
 
-export const UserReidentificationIssueType = Schema.Literals([
-  "BlockedFrameNavigation",
-  "BlockedSubresource",
-  "NoisedCanvasReadback",
-]).annotate({ identifier: "Audits.UserReidentificationIssueType" });
+export const ViewportFitCoverMissingSafeAreaInsetTopIssueDetails =
+  Schema.Struct({
+    frameId: Page.FrameId,
+  }).annotate({
+    identifier: "Audits.ViewportFitCoverMissingSafeAreaInsetTopIssueDetails",
+  });
 
-export const UserReidentificationIssueDetails = Schema.Struct({
-  type: UserReidentificationIssueType,
-  request: Schema.optional(AffectedRequest),
-  sourceCodeLocation: Schema.optional(SourceCodeLocation),
-}).annotate({ identifier: "Audits.UserReidentificationIssueDetails" });
+export const WebInstallIssueReason = Schema.Literals([
+  "ManifestParsingOrNetworkError",
+  "StartUrlInvalid",
+  "ManifestMissingNameOrShortName",
+  "ManifestMissingId",
+  "NoManifest",
+  "ManifestNetworkError",
+  "ManifestParsingError",
+  "ManifestInvalidContentType",
+  "ManifestRedirectNotAllowed",
+]).annotate({ identifier: "Audits.WebInstallIssueReason" });
+
+export const WebInstallIssueDetails = Schema.Struct({
+  manifestUrl: Schema.optional(Schema.String),
+  reason: WebInstallIssueReason,
+}).annotate({ identifier: "Audits.WebInstallIssueDetails" });
+
+export const WebMCPToolRejectionReason = Schema.Literals([
+  "Unspecified",
+  "Security",
+  "Throttling",
+  "Quality",
+  "ScanPending",
+]).annotate({ identifier: "Audits.WebMCPToolRejectionReason" });
+
+export const WebMCPToolRejectionIssueDetails = Schema.Struct({
+  reason: WebMCPToolRejectionReason,
+  toolNames: Schema.Array(Schema.String),
+  frameId: Page.FrameId,
+}).annotate({ identifier: "Audits.WebMCPToolRejectionIssueDetails" });
 
 export const InspectorIssueDetails = Schema.Struct({
   cookieIssueDetails: Schema.optional(CookieIssueDetails),
@@ -713,9 +797,6 @@ export const InspectorIssueDetails = Schema.Struct({
   connectionAllowlistIssueDetails: Schema.optional(
     ConnectionAllowlistIssueDetails,
   ),
-  userReidentificationIssueDetails: Schema.optional(
-    UserReidentificationIssueDetails,
-  ),
   permissionElementIssueDetails: Schema.optional(PermissionElementIssueDetails),
   performanceIssueDetails: Schema.optional(PerformanceIssueDetails),
   selectivePermissionsInterventionIssueDetails: Schema.optional(
@@ -725,6 +806,15 @@ export const InspectorIssueDetails = Schema.Struct({
     EmailVerificationRequestIssueDetails,
   ),
   lazyLoadImageIssueDetails: Schema.optional(LazyLoadImageIssueDetails),
+  webInstallIssueDetails: Schema.optional(WebInstallIssueDetails),
+  viewportFitCoverMissingSafeAreaInsetTopIssueDetails: Schema.optional(
+    ViewportFitCoverMissingSafeAreaInsetTopIssueDetails,
+  ),
+  webMCPToolRejectionIssueDetails: Schema.optional(
+    WebMCPToolRejectionIssueDetails,
+  ),
+  builtInAIIssueDetails: Schema.optional(BuiltInAIIssueDetails),
+  hapticsIssueDetails: Schema.optional(HapticsIssueDetails),
 }).annotate({ identifier: "Audits.InspectorIssueDetails" });
 
 export const IssueId = Schema.String.annotate({ identifier: "Audits.IssueId" });

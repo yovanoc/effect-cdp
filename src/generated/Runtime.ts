@@ -65,10 +65,10 @@ export const DeepSerializedValue = Schema.Struct({
 }).annotate({ identifier: "Runtime.DeepSerializedValue" });
 
 export interface RuntimeEntryPreviewType {
-  readonly key?: Schema.Schema.Type<typeof ObjectPreview> | undefined;
-  readonly value: Schema.Schema.Type<typeof ObjectPreview>;
+  readonly key?: RuntimeObjectPreviewType | undefined;
+  readonly value: RuntimeObjectPreviewType;
 }
-export const EntryPreview: Schema.Schema<RuntimeEntryPreviewType> =
+export const EntryPreview: Schema.Codec<RuntimeEntryPreviewType> =
   Schema.suspend(() =>
     Schema.Struct({
       key: Schema.optional(ObjectPreview),
@@ -110,18 +110,15 @@ export interface RuntimeObjectPreviewType {
     | "dataview"
     | "webassemblymemory"
     | "wasmvalue"
+    | "deferredmodule"
     | "trustedtype"
     | undefined;
   readonly description?: string | undefined;
   readonly overflow: boolean;
-  readonly properties: ReadonlyArray<
-    Schema.Schema.Type<typeof PropertyPreview>
-  >;
-  readonly entries?:
-    | ReadonlyArray<Schema.Schema.Type<typeof EntryPreview>>
-    | undefined;
+  readonly properties: ReadonlyArray<RuntimePropertyPreviewType>;
+  readonly entries?: ReadonlyArray<RuntimeEntryPreviewType> | undefined;
 }
-export const ObjectPreview: Schema.Schema<RuntimeObjectPreviewType> =
+export const ObjectPreview: Schema.Codec<RuntimeObjectPreviewType> =
   Schema.suspend(() =>
     Schema.Struct({
       type: Schema.Literals([
@@ -155,6 +152,7 @@ export const ObjectPreview: Schema.Schema<RuntimeObjectPreviewType> =
           "dataview",
           "webassemblymemory",
           "wasmvalue",
+          "deferredmodule",
           "trustedtype",
         ]),
       ),
@@ -197,6 +195,7 @@ export const RemoteObject = Schema.Struct({
       "dataview",
       "webassemblymemory",
       "wasmvalue",
+      "deferredmodule",
       "trustedtype",
     ]),
   ),
@@ -213,10 +212,10 @@ export const RemoteObject = Schema.Struct({
 export interface RuntimeStackTraceType {
   readonly description?: string | undefined;
   readonly callFrames: ReadonlyArray<Schema.Schema.Type<typeof CallFrame>>;
-  readonly parent?: Schema.Schema.Type<typeof StackTrace> | undefined;
+  readonly parent?: RuntimeStackTraceType | undefined;
   readonly parentId?: Schema.Schema.Type<typeof StackTraceId> | undefined;
 }
-export const StackTrace: Schema.Schema<RuntimeStackTraceType> = Schema.suspend(
+export const StackTrace: Schema.Codec<RuntimeStackTraceType> = Schema.suspend(
   () =>
     Schema.Struct({
       description: Schema.optional(Schema.String),
@@ -285,7 +284,7 @@ export interface RuntimePropertyPreviewType {
     | "accessor"
     | "bigint";
   readonly value?: string | undefined;
-  readonly valuePreview?: Schema.Schema.Type<typeof ObjectPreview> | undefined;
+  readonly valuePreview?: RuntimeObjectPreviewType | undefined;
   readonly subtype?:
     | "array"
     | "null"
@@ -306,10 +305,11 @@ export interface RuntimePropertyPreviewType {
     | "dataview"
     | "webassemblymemory"
     | "wasmvalue"
+    | "deferredmodule"
     | "trustedtype"
     | undefined;
 }
-export const PropertyPreview: Schema.Schema<RuntimePropertyPreviewType> =
+export const PropertyPreview: Schema.Codec<RuntimePropertyPreviewType> =
   Schema.suspend(() =>
     Schema.Struct({
       name: Schema.String,
@@ -347,6 +347,7 @@ export const PropertyPreview: Schema.Schema<RuntimePropertyPreviewType> =
           "dataview",
           "webassemblymemory",
           "wasmvalue",
+          "deferredmodule",
           "trustedtype",
         ]),
       ),

@@ -21,7 +21,7 @@ export const LogEntry = Schema.Struct({
   ]),
   level: Schema.Literals(["verbose", "info", "warning", "error"]),
   text: Schema.String,
-  category: Schema.optional(Schema.Literals(["cors"])),
+  category: Schema.optional(Schema.Literals(["cors", "fetch-4xx", "xhr-4xx"])),
   timestamp: Runtime.Timestamp,
   url: Schema.optional(Schema.String),
   lineNumber: Schema.optional(Schema.Int),

@@ -1,61 +1,79 @@
-/**
- * Finalizer ordering note (Scope is LIFO):
- *
- * We must fail all pending deferreds with `ScopeFinalized` before closing the
- * socket so callers receive typed `CdpDisconnected` errors instead of generic
- * transport failures.
- *
- * Therefore we register finalizers in reverse of intended execution:
- * 1) register socket close first   -> runs last
- * 2) register pending drain second -> runs first
- */
-import { Context, Duration, Effect, Layer, Scope } from "effect";
-import { Socket } from "effect/unstable/socket";
+import {
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  Layer,
+  Schedule,
+  Scope,
+} from "effect";
+import { Socket } from "effect/socket";
 
-import { CdpConfig } from "./CdpConfig.js";
+import type { CdpConfig } from "./CdpConfig.js";
 import { SessionRegistry } from "./SessionRegistry.js";
 import { runDispatcher } from "./internal/dispatcher.js";
-import { EventBus } from "./internal/eventBus.js";
-import { PendingMap } from "./internal/pending.js";
-import { makeSocketBridge } from "./internal/socketBridge.js";
+import { makeEventBus, type EventBus } from "./internal/eventBus.js";
+import { makePending, type Pending } from "./internal/pending.js";
 
 interface CdpConnectionShape {
   readonly socket: Socket.Socket;
-  readonly eventBus: EventBus["Service"];
-  readonly pending: PendingMap["Service"];
+  readonly writer: Socket.Writer;
+  readonly defaultTimeout?: Duration.Duration | undefined;
+  readonly eventBus: EventBus;
+  readonly pending: Pending;
   readonly sessionRegistry: SessionRegistry["Service"];
 }
 
-const buildConnection = (
+const buildConnection = Effect.fnUntraced(function* (
   socket: Socket.Socket,
   config: typeof CdpConfig.Type,
-): Effect.Effect<CdpConnectionShape, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    const bridge = yield* makeSocketBridge(socket);
-    const eventBus = yield* EventBus.make(config.eventBufferSize);
-    const pending = yield* PendingMap.make;
-    const sessionRegistry = yield* SessionRegistry.make;
+) {
+  const eventBus = yield* makeEventBus(config.eventBufferSize);
+  const pending = makePending();
+  const sessionRegistry = yield* SessionRegistry.make;
+  const writer = yield* socket.writer;
 
-    const socketClose = Effect.gen(function* () {
-      const writer = yield* socket.writer;
-      yield* writer(new Socket.CloseEvent(1000)).pipe(Effect.ignore);
-    }).pipe(Effect.ignore, Effect.andThen(bridge.close));
-    const pendingDrain = pending.drainAll("ScopeFinalized");
-
-    // Register first so it runs last (LIFO).
-    yield* Effect.addFinalizer(() => socketClose);
-    // Register second so it runs first (LIFO).
-    yield* Effect.addFinalizer(() => pendingDrain);
-
-    yield* runDispatcher(bridge, eventBus, pending).pipe(Effect.forkScoped);
-
-    return {
-      socket,
-      eventBus,
-      pending,
-      sessionRegistry,
-    };
+  const run = Effect.gen(function* () {
+    const scope = yield* Effect.scope;
+    const open = Scope.fork(scope).pipe(
+      Effect.flatMap((attempt) =>
+        socket.reader.pipe(
+          Scope.provide(attempt),
+          Effect.onExitIf(Exit.isFailure, (exit) => Scope.close(attempt, exit)),
+        ),
+      ),
+    );
+    const reader = yield* config.reconnect === undefined
+      ? open
+      : open.pipe(
+          Effect.retry({
+            schedule: Schedule.exponential(config.reconnect.baseDelay),
+            times: config.reconnect.maxRetries,
+          }),
+        );
+    yield* runDispatcher(reader, eventBus, pending);
   });
+
+  yield* run.pipe(
+    Effect.ignore,
+    Effect.ensuring(
+      pending.drainAll("SocketClosed").pipe(Effect.andThen(eventBus.end)),
+    ),
+    Effect.scoped,
+    Effect.forkScoped,
+  );
+  // LIFO: notify callers before interrupting the reader and releasing the socket.
+  yield* Effect.addFinalizer(() => pending.drainAll("ScopeFinalized"));
+
+  return {
+    socket,
+    writer,
+    defaultTimeout: config.defaultTimeout,
+    eventBus,
+    pending,
+    sessionRegistry,
+  };
+});
 
 export class CdpConnection extends Context.Service<
   CdpConnection,

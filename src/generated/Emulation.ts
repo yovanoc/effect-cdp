@@ -394,13 +394,21 @@ export const setDeviceMetricsOverride = {
     Deprecated, use Emulation.setDevicePostureOverride. */
     devicePosture: Schema.optional(DevicePosture),
     /** @experimental Scrollbar type. Default: `default`. */
-    scrollbarType: Schema.optional(Schema.Literals(["overlay", "default"])),
+    scrollbarType: Schema.optional(
+      Schema.Literals(["overlay", "classic", "default"]),
+    ),
     /** @experimental If set to true, enables screen orientation lock emulation, which
     intercepts screen.orientation.lock() calls from the page and reports
     orientation changes via screenOrientationLockChanged events. This is
     useful for emulating mobile device orientation lock behavior in
     responsive design mode. */
     screenOrientationLockEmulation: Schema.optional(Schema.Boolean),
+    /** @experimental Viewport meta tag behavior. Default: `default`. Note: if `mobile` is `true`,
+    the viewport meta tag is always enabled. */
+    viewportMeta: Schema.optional(Schema.Literals(["enable", "default"])),
+    /** @experimental Text layout mode. Default: `default`. Note: if `mobile` is `true`,
+    mobile text layout mode (text autosizing) is always enabled. */
+    textLayoutMode: Schema.optional(Schema.Literals(["mobile", "default"])),
   }).annotate({ identifier: "Emulation.setDeviceMetricsOverride.params" }),
   result: Schema.Struct({}).annotate({
     identifier: "Emulation.setDeviceMetricsOverride.result",
@@ -743,24 +751,6 @@ export const setUserAgentOverride = {
   }).annotate({ identifier: "Emulation.setUserAgentOverride.params" }),
   result: Schema.Struct({}).annotate({
     identifier: "Emulation.setUserAgentOverride.result",
-  }),
-} as const;
-
-/** @experimental Overrides virtual keyboard geometry in CSS pixels, relative to the top-level viewport. The
-provided rect is used for navigator.virtualKeyboard.boundingRect, geometrychange events, and
-env(keyboard-inset-*) values on the inspected frame. The override applies independently of
-navigator.virtualKeyboard.overlaysContent so clients can preview overlay geometry without
-mutating page state. Values are rounded to the nearest CSS pixel. Omitting the rect clears the
-override. */
-export const setVirtualKeyboardGeometryOverride = {
-  method: "Emulation.setVirtualKeyboardGeometryOverride" as const,
-  params: Schema.Struct({
-    keyboardRect: Schema.optional(Schema.suspend(() => DOM.Rect)),
-  }).annotate({
-    identifier: "Emulation.setVirtualKeyboardGeometryOverride.params",
-  }),
-  result: Schema.Struct({}).annotate({
-    identifier: "Emulation.setVirtualKeyboardGeometryOverride.result",
   }),
 } as const;
 

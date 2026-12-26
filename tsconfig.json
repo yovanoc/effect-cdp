@@ -18,7 +18,6 @@
     "noFallthroughCasesInSwitch": true,
     "noPropertyAccessFromIndexSignature": true,
     "strict": true,
-    "jsx": "react-jsx",
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
@@ -26,10 +25,19 @@
     "skipLibCheck": true,
     "plugins": [
       {
-        "name": "@effect/language-service"
+        "name": "@effect/language-service",
+        "diagnostics": false,
+        "allowedUnstableApis": [
+          "effect/http",
+          "effect/socket",
+          "@effect/platform-bun/BunSocket#layerWebSocketConstructor",
+          "@effect/platform-bun/BunRuntime#runMain",
+          "@effect/platform-node/NodeSocket#layerWebSocketConstructor",
+          "@effect/vitest"
+        ]
       }
     ]
   },
-  "include": ["src/**/*", "scripts/**/*", "tests/**/*"],
+  "include": ["src", "scripts", "tests", "vite.config.ts"],
   "exclude": ["dist", "node_modules"]
 }

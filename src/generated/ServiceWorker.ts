@@ -21,20 +21,31 @@ export const ServiceWorkerRegistration = Schema.Struct({
   isDeleted: Schema.Boolean,
 }).annotate({ identifier: "ServiceWorker.ServiceWorkerRegistration" });
 
-export const ServiceWorkerVersionRunningStatus = Schema.Literals([
-  "stopped",
-  "starting",
-  "running",
-  "stopping",
-]).annotate({ identifier: "ServiceWorker.ServiceWorkerVersionRunningStatus" });
-
-export const ServiceWorkerRouterCondition = Schema.Struct({
-  urlPattern: Schema.optional(Schema.String),
-  requestMethod: Schema.optional(Schema.String),
-  requestMode: Schema.optional(Schema.String),
-  requestDestination: Schema.optional(Schema.String),
-  runningStatus: Schema.optional(ServiceWorkerVersionRunningStatus),
-}).annotate({ identifier: "ServiceWorker.ServiceWorkerRouterCondition" });
+export interface ServiceWorkerServiceWorkerRouterConditionType {
+  readonly urlPattern?: string | undefined;
+  readonly requestMethod?: string | undefined;
+  readonly requestMode?: string | undefined;
+  readonly requestDestination?: string | undefined;
+  readonly runningStatus?:
+    | Schema.Schema.Type<typeof ServiceWorkerVersionRunningStatus>
+    | undefined;
+  readonly or?:
+    | ReadonlyArray<ServiceWorkerServiceWorkerRouterConditionType>
+    | undefined;
+  readonly not?: ServiceWorkerServiceWorkerRouterConditionType | undefined;
+}
+export const ServiceWorkerRouterCondition: Schema.Codec<ServiceWorkerServiceWorkerRouterConditionType> =
+  Schema.suspend(() =>
+    Schema.Struct({
+      urlPattern: Schema.optional(Schema.String),
+      requestMethod: Schema.optional(Schema.String),
+      requestMode: Schema.optional(Schema.String),
+      requestDestination: Schema.optional(Schema.String),
+      runningStatus: Schema.optional(ServiceWorkerVersionRunningStatus),
+      or: Schema.optional(Schema.Array(ServiceWorkerRouterCondition)),
+      not: Schema.optional(ServiceWorkerRouterCondition),
+    }),
+  ).annotate({ identifier: "ServiceWorker.ServiceWorkerRouterCondition" });
 
 export const ServiceWorkerRouterSourceDict = Schema.Struct({
   cacheName: Schema.String,
@@ -59,6 +70,13 @@ export const ServiceWorkerRouterRule = Schema.Struct({
   source: ServiceWorkerRouterSource,
   id: Schema.Int,
 }).annotate({ identifier: "ServiceWorker.ServiceWorkerRouterRule" });
+
+export const ServiceWorkerVersionRunningStatus = Schema.Literals([
+  "stopped",
+  "starting",
+  "running",
+  "stopping",
+]).annotate({ identifier: "ServiceWorker.ServiceWorkerVersionRunningStatus" });
 
 export const ServiceWorkerVersionStatus = Schema.Literals([
   "new",

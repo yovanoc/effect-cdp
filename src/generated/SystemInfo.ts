@@ -49,6 +49,12 @@ export const ProcessInfo = Schema.Struct({
   cpuTime: Schema.Finite,
 }).annotate({ identifier: "SystemInfo.ProcessInfo" });
 
+export const ScrollbarType = Schema.Literals([
+  "overlay",
+  "classic",
+  "default",
+]).annotate({ identifier: "SystemInfo.ScrollbarType" });
+
 export const SubsamplingFormat = Schema.Literals([
   "yuv420",
   "yuv422",
@@ -86,4 +92,14 @@ export const getProcessInfo = {
   result: Schema.Struct({
     processInfo: Schema.Array(ProcessInfo),
   }).annotate({ identifier: "SystemInfo.getProcessInfo.result" }),
+} as const;
+
+export const getSupportedScrollbarTypes = {
+  method: "SystemInfo.getSupportedScrollbarTypes" as const,
+  params: Schema.Struct({}).annotate({
+    identifier: "SystemInfo.getSupportedScrollbarTypes.params",
+  }),
+  result: Schema.Struct({
+    scrollbarTypes: Schema.Array(ScrollbarType),
+  }).annotate({ identifier: "SystemInfo.getSupportedScrollbarTypes.result" }),
 } as const;

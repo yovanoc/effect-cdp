@@ -8,6 +8,7 @@ export const Annotation = Schema.Struct({
   readOnly: Schema.optional(Schema.Boolean),
   untrustedContent: Schema.optional(Schema.Boolean),
   consequential: Schema.optional(Schema.Boolean),
+  debugging: Schema.optional(Schema.Boolean),
   autosubmit: Schema.optional(Schema.Boolean),
 }).annotate({ identifier: "WebMCP.Annotation" });
 
@@ -17,15 +18,20 @@ export const InvocationStatus = Schema.Literals([
   "Error",
 ]).annotate({ identifier: "WebMCP.InvocationStatus" });
 
+export const ToolId = Schema.String.annotate({ identifier: "WebMCP.ToolId" });
+
 export const RemovedTool = Schema.Struct({
+  toolId: ToolId,
   name: Schema.String,
   frameId: Page.FrameId,
 }).annotate({ identifier: "WebMCP.RemovedTool" });
 
 export const Tool = Schema.Struct({
+  toolId: ToolId,
   name: Schema.String,
   description: Schema.String,
   inputSchema: Schema.optional(Schema.Json),
+  outputSchema: Schema.optional(Schema.Json),
   annotations: Schema.optional(Annotation),
   frameId: Page.FrameId,
   backendNodeId: Schema.optional(DOM.BackendNodeId),
@@ -58,7 +64,11 @@ export const invokeTool = {
   method: "WebMCP.invokeTool" as const,
   params: Schema.Struct({
     frameId: Page.FrameId,
-    toolName: Schema.String,
+    toolId: Schema.optional(ToolId),
+    /** @deprecated Name of the tool to invoke. Deprecated: invokes whichever tool is registered under this name when the command
+    is handled, which may not be the tool the client observed if the page has since replaced it. Use `toolId`
+    instead. */
+    toolName: Schema.optional(Schema.String),
     input: Schema.Json,
   }).annotate({ identifier: "WebMCP.invokeTool.params" }),
   result: Schema.Struct({
@@ -69,10 +79,11 @@ export const invokeTool = {
 export const toolInvoked = {
   method: "WebMCP.toolInvoked" as const,
   params: Schema.Struct({
-    toolName: Schema.String,
     frameId: Page.FrameId,
     invocationId: Schema.String,
     input: Schema.String,
+    toolName: Schema.optional(Schema.String),
+    toolId: Schema.optional(ToolId),
   }).annotate({ identifier: "WebMCP.toolInvoked.params" }),
 } as const;
 

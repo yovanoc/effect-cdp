@@ -20,7 +20,7 @@
               "type": "array",
               "optional": true,
               "items": {
-                "$ref": "Node"
+                "$ref": "Tree.Node"
               }
             }
           ]

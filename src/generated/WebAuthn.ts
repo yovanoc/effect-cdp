@@ -25,7 +25,7 @@ export const Credential = Schema.Struct({
   rpId: Schema.optional(Schema.String),
   privateKey: Schema.String,
   userHandle: Schema.optional(Schema.String),
-  signCount: Schema.Int,
+  signCount: Schema.Finite,
   largeBlob: Schema.optional(Schema.String),
   backupEligibility: Schema.optional(Schema.Boolean),
   backupState: Schema.optional(Schema.Boolean),
@@ -59,6 +59,7 @@ export const VirtualAuthenticatorOptions = Schema.Struct({
   isUserVerified: Schema.optional(Schema.Boolean),
   defaultBackupEligibility: Schema.optional(Schema.Boolean),
   defaultBackupState: Schema.optional(Schema.Boolean),
+  maximumCredentialCountPerRpAndUser: Schema.optional(Schema.Int),
 }).annotate({ identifier: "WebAuthn.VirtualAuthenticatorOptions" });
 
 export const addCredential = {
@@ -168,7 +169,7 @@ export const setCredentialProperties = {
     backupState: Schema.optional(Schema.Boolean),
     activeCmtgKeyIndex: Schema.optional(Schema.Int),
     generateCmtgKeyOnNextOperation: Schema.optional(Schema.Boolean),
-    signCount: Schema.optional(Schema.Int),
+    signCount: Schema.optional(Schema.Finite),
   }).annotate({ identifier: "WebAuthn.setCredentialProperties.params" }),
   result: Schema.Struct({}).annotate({
     identifier: "WebAuthn.setCredentialProperties.result",

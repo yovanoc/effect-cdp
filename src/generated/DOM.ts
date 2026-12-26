@@ -54,9 +54,7 @@ export interface DOMNodeType {
   readonly localName: string;
   readonly nodeValue: string;
   readonly childNodeCount?: number | undefined;
-  readonly children?:
-    | ReadonlyArray<Schema.Schema.Type<typeof Node>>
-    | undefined;
+  readonly children?: ReadonlyArray<DOMNodeType> | undefined;
   readonly attributes?: ReadonlyArray<string> | undefined;
   readonly documentURL?: string | undefined;
   readonly baseURL?: string | undefined;
@@ -72,15 +70,11 @@ export interface DOMNodeType {
     | Schema.Schema.Type<typeof ShadowRootType>
     | undefined;
   readonly frameId?: Schema.Schema.Type<typeof Page.FrameId> | undefined;
-  readonly contentDocument?: Schema.Schema.Type<typeof Node> | undefined;
-  readonly shadowRoots?:
-    | ReadonlyArray<Schema.Schema.Type<typeof Node>>
-    | undefined;
-  readonly templateContent?: Schema.Schema.Type<typeof Node> | undefined;
-  readonly pseudoElements?:
-    | ReadonlyArray<Schema.Schema.Type<typeof Node>>
-    | undefined;
-  readonly importedDocument?: Schema.Schema.Type<typeof Node> | undefined;
+  readonly contentDocument?: DOMNodeType | undefined;
+  readonly shadowRoots?: ReadonlyArray<DOMNodeType> | undefined;
+  readonly templateContent?: DOMNodeType | undefined;
+  readonly pseudoElements?: ReadonlyArray<DOMNodeType> | undefined;
+  readonly importedDocument?: DOMNodeType | undefined;
   readonly distributedNodes?:
     | ReadonlyArray<Schema.Schema.Type<typeof BackendNode>>
     | undefined;
@@ -98,7 +92,7 @@ export interface DOMNodeType {
     | Schema.Schema.Type<typeof Network.AdProvenance>
     | undefined;
 }
-export const Node: Schema.Schema<DOMNodeType> = Schema.suspend(() =>
+export const Node: Schema.Codec<DOMNodeType> = Schema.suspend(() =>
   Schema.Struct({
     nodeId: NodeId,
     parentId: Schema.optional(NodeId),
@@ -200,7 +194,6 @@ export const PseudoType = Schema.Literals([
   "select-listbox",
   "permission-icon",
   "overscroll-area-parent",
-  "overscroll-backdrop",
   "skeleton",
 ]).annotate({ identifier: "DOM.PseudoType" });
 
@@ -232,6 +225,19 @@ export const ShadowRootType = Schema.Literals([
 export const StyleSheetId = Schema.String.annotate({
   identifier: "DOM.StyleSheetId",
 });
+
+/** @experimental Clears the spelling and grammar error text markers overlapping the ranges
+set by setTextMarker in this session. These markers are also removed when
+the DOM domain is disabled or the session ends. */
+export const clearTextMarkers = {
+  method: "DOM.clearTextMarkers" as const,
+  params: Schema.Struct({}).annotate({
+    identifier: "DOM.clearTextMarkers.params",
+  }),
+  result: Schema.Struct({}).annotate({
+    identifier: "DOM.clearTextMarkers.result",
+  }),
+} as const;
 
 /** @experimental Collects class names for the node with given id and all of it's child nodes. */
 export const collectClassNamesFromSubtree = {
@@ -481,6 +487,17 @@ export const getFrameOwner = {
   }).annotate({ identifier: "DOM.getFrameOwner.result" }),
 } as const;
 
+/** @experimental Returns candidate nodes that are configured as triggers for the given popover. */
+export const getImplicitAnchorCandidates = {
+  method: "DOM.getImplicitAnchorCandidates" as const,
+  params: Schema.Struct({
+    nodeId: NodeId,
+  }).annotate({ identifier: "DOM.getImplicitAnchorCandidates.params" }),
+  result: Schema.Struct({
+    backendNodeIds: Schema.Array(BackendNodeId),
+  }).annotate({ identifier: "DOM.getImplicitAnchorCandidates.result" }),
+} as const;
+
 export const getNodeForLocation = {
   method: "DOM.getNodeForLocation" as const,
   params: Schema.Struct({
@@ -582,6 +599,24 @@ export const getTopLayerElements = {
   result: Schema.Struct({
     nodeIds: Schema.Array(NodeId),
   }).annotate({ identifier: "DOM.getTopLayerElements.result" }),
+} as const;
+
+/** @experimental Returns quads that describe the visible part of an element, along with the
+visible fraction of the element. Visibility is computed as for an
+IntersectionObserver with the implicit root, so it accounts for overflow
+clips of ancestors, clip-path, iframes and the viewport, but not for other
+elements covering the element. Works for elements only, not for other nodes. */
+export const getVisibleContentQuads = {
+  method: "DOM.getVisibleContentQuads" as const,
+  params: Schema.Struct({
+    nodeId: Schema.optional(NodeId),
+    backendNodeId: Schema.optional(BackendNodeId),
+    objectId: Schema.optional(Runtime.RemoteObjectId),
+  }).annotate({ identifier: "DOM.getVisibleContentQuads.params" }),
+  result: Schema.Struct({
+    quads: Schema.Array(Quad),
+    intersectionRatio: Schema.Finite,
+  }).annotate({ identifier: "DOM.getVisibleContentQuads.result" }),
 } as const;
 
 export const hideHighlight = {
@@ -856,6 +891,25 @@ export const setOuterHTML = {
     outerHTML: Schema.String,
   }).annotate({ identifier: "DOM.setOuterHTML.params" }),
   result: Schema.Struct({}).annotate({ identifier: "DOM.setOuterHTML.result" }),
+} as const;
+
+/** @experimental Sets a spelling or grammar error marker on the given range of text.
+See https://github.com/Igalia/explainers/blob/main/force-spelling-grammar-markers/README.md
+Note: exactly one between nodeId, backendNodeId and objectId should be passed
+to identify the node. */
+export const setTextMarker = {
+  method: "DOM.setTextMarker" as const,
+  params: Schema.Struct({
+    nodeId: Schema.optional(NodeId),
+    backendNodeId: Schema.optional(BackendNodeId),
+    objectId: Schema.optional(Runtime.RemoteObjectId),
+    type: Schema.Literals(["spelling", "grammar"]),
+    start: Schema.Int,
+    end: Schema.Int,
+  }).annotate({ identifier: "DOM.setTextMarker.params" }),
+  result: Schema.Struct({}).annotate({
+    identifier: "DOM.setTextMarker.result",
+  }),
 } as const;
 
 /** @experimental Undoes the last performed action. */

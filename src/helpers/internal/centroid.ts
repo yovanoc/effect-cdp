@@ -13,7 +13,8 @@ export const centroid = (quad: ReadonlyArray<number>): Point => {
   if (quad.length < 8) {
     return { x: 0, y: 0 };
   }
-  const x = (quad[0]! + quad[2]! + quad[4]! + quad[6]!) / 4;
-  const y = (quad[1]! + quad[3]! + quad[5]! + quad[7]!) / 4;
+  const [x1 = 0, y1 = 0, x2 = 0, y2 = 0, x3 = 0, y3 = 0, x4 = 0, y4 = 0] = quad;
+  const x = (x1 + x2 + x3 + x4) / 4;
+  const y = (y1 + y2 + y3 + y4) / 4;
   return { x, y };
 };

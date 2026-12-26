@@ -75,11 +75,9 @@ export interface AccessibilityAXValueType {
   readonly relatedNodes?:
     | ReadonlyArray<Schema.Schema.Type<typeof AXRelatedNode>>
     | undefined;
-  readonly sources?:
-    | ReadonlyArray<Schema.Schema.Type<typeof AXValueSource>>
-    | undefined;
+  readonly sources?: ReadonlyArray<AccessibilityAXValueSourceType> | undefined;
 }
-export const AXValue: Schema.Schema<AccessibilityAXValueType> = Schema.suspend(
+export const AXValue: Schema.Codec<AccessibilityAXValueType> = Schema.suspend(
   () =>
     Schema.Struct({
       type: AXValueType,
@@ -131,18 +129,18 @@ export const AXValueNativeSourceType = Schema.Literals([
 
 export interface AccessibilityAXValueSourceType {
   readonly type: Schema.Schema.Type<typeof AXValueSourceType>;
-  readonly value?: Schema.Schema.Type<typeof AXValue> | undefined;
+  readonly value?: AccessibilityAXValueType | undefined;
   readonly attribute?: string | undefined;
-  readonly attributeValue?: Schema.Schema.Type<typeof AXValue> | undefined;
+  readonly attributeValue?: AccessibilityAXValueType | undefined;
   readonly superseded?: boolean | undefined;
   readonly nativeSource?:
     | Schema.Schema.Type<typeof AXValueNativeSourceType>
     | undefined;
-  readonly nativeSourceValue?: Schema.Schema.Type<typeof AXValue> | undefined;
+  readonly nativeSourceValue?: AccessibilityAXValueType | undefined;
   readonly invalid?: boolean | undefined;
   readonly invalidReason?: string | undefined;
 }
-export const AXValueSource: Schema.Schema<AccessibilityAXValueSourceType> =
+export const AXValueSource: Schema.Codec<AccessibilityAXValueSourceType> =
   Schema.suspend(() =>
     Schema.Struct({
       type: AXValueSourceType,
@@ -245,12 +243,15 @@ export const getFullAXTree = {
   }).annotate({ identifier: "Accessibility.getFullAXTree.result" }),
 } as const;
 
-/** @experimental Fetches the accessibility node and partial accessibility tree for this DOM node, if it exists. */
+/** @experimental Fetches the accessibility node and partial accessibility tree for either the AXNode or
+DOM node, if it exists. */
 export const getPartialAXTree = {
   method: "Accessibility.getPartialAXTree" as const,
   params: Schema.Struct({
     nodeId: Schema.optional(DOM.NodeId),
     backendNodeId: Schema.optional(DOM.BackendNodeId),
+    axNodeId: Schema.optional(AXNodeId),
+    frameId: Schema.optional(Page.FrameId),
     objectId: Schema.optional(Runtime.RemoteObjectId),
     fetchRelatives: Schema.optional(Schema.Boolean),
   }).annotate({ identifier: "Accessibility.getPartialAXTree.params" }),

@@ -1,7 +1,7 @@
-import { Duration, Effect, Schema, Stream } from "effect";
+import { Duration, Effect, Fiber, Schema, Stream } from "effect";
 
 import type { CdpService } from "../Cdp.js";
-import { CdpDecodeError, CdpTimeout } from "../errors.js";
+import { CdpDisconnected, CdpTimeout, decodeError } from "../errors.js";
 import * as Network from "../generated/Network.js";
 import { CdpRequestId, type SessionId } from "../types.js";
 
@@ -11,146 +11,103 @@ export interface WaitForResponseOptions {
   readonly timeout?: Duration.Duration;
 }
 
-const renderRaw = (value: unknown): string => {
-  const encoded = JSON.stringify(value);
-  return encoded === undefined ? String(value) : encoded;
-};
+const waitForEvent = Effect.fnUntraced(function* <
+  A,
+  NetResource extends { readonly url: string },
+>(
+  cdp: CdpService,
+  sessionId: SessionId,
+  event: {
+    readonly method: string;
+    readonly params: Schema.ConstraintDecoder<A>;
+  },
+  resourceOf: (params: A) => NetResource,
+  urlPattern: string | RegExp,
+  operation: string,
+  opts?: WaitForResponseOptions,
+) {
+  const session = cdp.session(sessionId);
+  const decode = Schema.decodeUnknownEffect(event.params);
+  const wait = session.events.pipe(
+    Stream.filter(({ method }) => method === event.method),
+    Stream.mapEffect(({ params }) =>
+      decode(params).pipe(Effect.mapError(decodeError(params))),
+    ),
+    Stream.map(resourceOf),
+    Stream.filter(({ url }) =>
+      typeof urlPattern === "string"
+        ? url === urlPattern
+        : url.search(urlPattern) !== -1,
+    ),
+    Stream.runHead,
+    Effect.flatMap((result) =>
+      result._tag === "Some"
+        ? Effect.succeed(result.value)
+        : Effect.fail(new CdpDisconnected({ reason: "SocketClosed" })),
+    ),
+  );
 
-const decodeParams = Schema.decodeUnknownEffect(
-  Network.responseReceived.params,
-);
+  // Traffic can arrive before Chromium acknowledges Network.enable.
+  const listener = yield* Effect.forkScoped(wait, { startImmediately: true });
+  yield* session.send(Network.enable, {});
 
-const matchesUrl = (urlPattern: string | RegExp, url: string): boolean =>
-  typeof urlPattern === "string" ? url === urlPattern : urlPattern.test(url);
+  const timeout = opts?.timeout;
+  const result = Fiber.join(listener);
+  return yield* timeout === undefined
+    ? result
+    : result.pipe(
+        Effect.timeoutOrElse({
+          duration: timeout,
+          orElse: () =>
+            Effect.fail(
+              new CdpTimeout({
+                method: operation,
+                requestId: CdpRequestId.makeUnsafe(0),
+                durationMs: Duration.toMillis(timeout),
+              }),
+            ),
+        }),
+      );
+}, Effect.scoped);
 
 /**
  * Wait for the first `Network.responseReceived` event whose URL matches
- * `urlPattern`. String patterns match by equality; RegExp patterns by `.test`.
- *
- * Enables the `Network` domain on the session and passively observes events.
- * No requests are intercepted or modified.
- *
- * Fails with `CdpTimeout` if `opts.timeout` elapses before a match.
+ * `urlPattern`. Enables the Network domain and observes events passively.
+ * Fails with `CdpTimeout` if `opts.timeout` elapses without a match.
  */
-export const waitForResponse = Effect.fnUntraced(function* (
+export const waitForResponse = (
   cdp: CdpService,
   sessionId: SessionId,
   urlPattern: string | RegExp,
   opts?: WaitForResponseOptions,
-) {
-  const session = cdp.session(sessionId);
-
-  yield* session.send(Network.enable, {});
-
-  const program = session.events.pipe(
-    Stream.filter((event) => event.method === Network.responseReceived.method),
-    Stream.mapEffect((event) =>
-      decodeParams(event.params).pipe(
-        Effect.mapError(
-          (error) =>
-            new CdpDecodeError({
-              raw: renderRaw(event.params),
-              parseError: String(error),
-            }),
-        ),
-      ),
-    ),
-    Stream.filter((params) => matchesUrl(urlPattern, params.response.url)),
-    Stream.take(1),
-    Stream.runHead,
-    Effect.flatMap((option) =>
-      option._tag === "Some"
-        ? Effect.succeed(option.value.response)
-        : Effect.die(
-            "Network.waitForResponse: stream ended without a matching response",
-          ),
-    ),
+) =>
+  waitForEvent(
+    cdp,
+    sessionId,
+    Network.responseReceived,
+    (params) => params.response,
+    urlPattern,
+    "Network.waitForResponse",
+    opts,
   );
-
-  if (opts?.timeout !== undefined) {
-    const timeout = opts.timeout;
-    return yield* program.pipe(
-      Effect.timeoutOrElse({
-        duration: timeout,
-        orElse: () =>
-          Effect.fail(
-            new CdpTimeout({
-              method: "Network.waitForResponse",
-              requestId: CdpRequestId.makeUnsafe(0),
-              durationMs: Duration.toMillis(timeout),
-            }),
-          ),
-      }),
-    );
-  }
-
-  return yield* program;
-});
-
-const decodeRequestParams = Schema.decodeUnknownEffect(
-  Network.requestWillBeSent.params,
-);
 
 /**
  * Wait for the first `Network.requestWillBeSent` event whose URL matches
- * `urlPattern`. String patterns match by equality; RegExp patterns by `.test`.
- *
- * Enables the `Network` domain on the session and passively observes events.
- * No requests are intercepted or modified.
- *
- * Fails with `CdpTimeout` if `opts.timeout` elapses before a match.
+ * `urlPattern`. Enables the Network domain and observes events passively.
+ * Fails with `CdpTimeout` if `opts.timeout` elapses without a match.
  */
-export const waitForRequest = Effect.fnUntraced(function* (
+export const waitForRequest = (
   cdp: CdpService,
   sessionId: SessionId,
   urlPattern: string | RegExp,
   opts?: WaitForResponseOptions,
-) {
-  const session = cdp.session(sessionId);
-
-  yield* session.send(Network.enable, {});
-
-  const program = session.events.pipe(
-    Stream.filter((event) => event.method === Network.requestWillBeSent.method),
-    Stream.mapEffect((event) =>
-      decodeRequestParams(event.params).pipe(
-        Effect.mapError(
-          (error) =>
-            new CdpDecodeError({
-              raw: renderRaw(event.params),
-              parseError: String(error),
-            }),
-        ),
-      ),
-    ),
-    Stream.filter((params) => matchesUrl(urlPattern, params.request.url)),
-    Stream.take(1),
-    Stream.runHead,
-    Effect.flatMap((option) =>
-      option._tag === "Some"
-        ? Effect.succeed(option.value.request)
-        : Effect.die(
-            "Network.waitForRequest: stream ended without a matching request",
-          ),
-    ),
+) =>
+  waitForEvent(
+    cdp,
+    sessionId,
+    Network.requestWillBeSent,
+    (params) => params.request,
+    urlPattern,
+    "Network.waitForRequest",
+    opts,
   );
-
-  if (opts?.timeout !== undefined) {
-    const timeout = opts.timeout;
-    return yield* program.pipe(
-      Effect.timeoutOrElse({
-        duration: timeout,
-        orElse: () =>
-          Effect.fail(
-            new CdpTimeout({
-              method: "Network.waitForRequest",
-              requestId: CdpRequestId.makeUnsafe(0),
-              durationMs: Duration.toMillis(timeout),
-            }),
-          ),
-      }),
-    );
-  }
-
-  return yield* program;
-});

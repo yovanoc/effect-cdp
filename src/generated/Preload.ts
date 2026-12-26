@@ -163,6 +163,9 @@ export const PrerenderFinalStatus = Schema.Literals([
   "PrerenderHostReused",
   "FormSubmitWhenPrerendering",
   "CrossDocumentRestart",
+  "PrefetchFailedCrossOriginSubframe",
+  "UnexpectedMainFrameNavigation",
+  "AudioOutput",
 ]).annotate({ identifier: "Preload.PrerenderFinalStatus" });
 
 export const PrerenderMismatchedHeaders = Schema.Struct({
@@ -239,6 +242,7 @@ export const prerenderStatusUpdated = {
     key: PreloadingAttemptKey,
     pipelineId: PreloadPipelineId,
     status: PreloadingStatus,
+    effectiveAction: Schema.optional(SpeculationAction),
     prerenderStatus: Schema.optional(PrerenderFinalStatus),
     disallowedMojoInterface: Schema.optional(Schema.String),
     mismatchedHeaders: Schema.optional(

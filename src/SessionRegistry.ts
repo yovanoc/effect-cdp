@@ -28,32 +28,24 @@ export class SessionRegistry extends Context.Service<
         HashMap.empty<SessionId, SessionRegistryEntry>(),
       );
 
-      const attach = Effect.fnUntraced(function* (
+      const attach = (
         sessionId: SessionId,
         targetId: TargetId,
         parentSessionId?: SessionId,
-      ) {
-        yield* Ref.update(
+      ) =>
+        Ref.update(
           sessions,
           HashMap.set(sessionId, {
             targetId,
-            parentSessionId:
-              parentSessionId === undefined
-                ? Option.none()
-                : Option.some(parentSessionId),
+            parentSessionId: Option.fromUndefinedOr(parentSessionId),
           }),
         );
-      });
 
-      const detach = Effect.fnUntraced(function* (sessionId: SessionId) {
-        yield* Ref.update(sessions, HashMap.remove(sessionId));
-      });
+      const detach = (sessionId: SessionId) =>
+        Ref.update(sessions, HashMap.remove(sessionId));
 
-      const get = Effect.fnUntraced(function* (sessionId: SessionId) {
-        return yield* Ref.get(sessions).pipe(
-          Effect.map(HashMap.get(sessionId)),
-        );
-      });
+      const get = (sessionId: SessionId) =>
+        Ref.get(sessions).pipe(Effect.map(HashMap.get(sessionId)));
 
       const getAll = Ref.get(sessions).pipe(
         Effect.map((sessions) => Array.from(HashMap.keys(sessions))),

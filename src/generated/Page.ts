@@ -210,11 +210,9 @@ export interface PageBackForwardCacheNotRestoredExplanationTreeType {
   readonly explanations: ReadonlyArray<
     Schema.Schema.Type<typeof BackForwardCacheNotRestoredExplanation>
   >;
-  readonly children: ReadonlyArray<
-    Schema.Schema.Type<typeof BackForwardCacheNotRestoredExplanationTree>
-  >;
+  readonly children: ReadonlyArray<PageBackForwardCacheNotRestoredExplanationTreeType>;
 }
-export const BackForwardCacheNotRestoredExplanationTree: Schema.Schema<PageBackForwardCacheNotRestoredExplanationTreeType> =
+export const BackForwardCacheNotRestoredExplanationTree: Schema.Codec<PageBackForwardCacheNotRestoredExplanationTreeType> =
   Schema.suspend(() =>
     Schema.Struct({
       url: Schema.String,
@@ -338,12 +336,10 @@ export const FrameResource = Schema.Struct({
 
 export interface PageFrameResourceTreeType {
   readonly frame: Schema.Schema.Type<typeof Frame>;
-  readonly childFrames?:
-    | ReadonlyArray<Schema.Schema.Type<typeof FrameResourceTree>>
-    | undefined;
+  readonly childFrames?: ReadonlyArray<PageFrameResourceTreeType> | undefined;
   readonly resources: ReadonlyArray<Schema.Schema.Type<typeof FrameResource>>;
 }
-export const FrameResourceTree: Schema.Schema<PageFrameResourceTreeType> =
+export const FrameResourceTree: Schema.Codec<PageFrameResourceTreeType> =
   Schema.suspend(() =>
     Schema.Struct({
       frame: Frame,
@@ -354,11 +350,9 @@ export const FrameResourceTree: Schema.Schema<PageFrameResourceTreeType> =
 
 export interface PageFrameTreeType {
   readonly frame: Schema.Schema.Type<typeof Frame>;
-  readonly childFrames?:
-    | ReadonlyArray<Schema.Schema.Type<typeof FrameTree>>
-    | undefined;
+  readonly childFrames?: ReadonlyArray<PageFrameTreeType> | undefined;
 }
-export const FrameTree: Schema.Schema<PageFrameTreeType> = Schema.suspend(() =>
+export const FrameTree: Schema.Codec<PageFrameTreeType> = Schema.suspend(() =>
   Schema.Struct({
     frame: Frame,
     childFrames: Schema.optional(Schema.Array(FrameTree)),
@@ -489,7 +483,6 @@ export const PermissionsPolicyFeature = Schema.Literals([
   "autofill",
   "autoplay",
   "bluetooth",
-  "browsing-topics",
   "camera",
   "captured-surface-control",
   "ch-dpr",
@@ -521,6 +514,7 @@ export const PermissionsPolicyFeature = Schema.Literals([
   "compute-pressure",
   "controlled-frame",
   "cross-origin-isolated",
+  "cross-origin-storage",
   "deferred-fetch",
   "deferred-fetch-minimal",
   "device-attributes",
@@ -543,7 +537,6 @@ export const PermissionsPolicyFeature = Schema.Literals([
   "hid",
   "identity-credentials-get",
   "idle-detection",
-  "interest-cohort",
   "keyboard-map",
   "language-detector",
   "language-model",
@@ -556,6 +549,7 @@ export const PermissionsPolicyFeature = Schema.Literals([
   "media-playback-while-not-visible",
   "microphone",
   "midi",
+  "monetization",
   "on-device-speech-recognition",
   "otp-credentials",
   "payment",
@@ -564,19 +558,20 @@ export const PermissionsPolicyFeature = Schema.Literals([
   "private-state-token-redemption",
   "publickey-credentials-create",
   "publickey-credentials-get",
+  "publickey-credentials-remote-client-data-json",
   "rewriter",
   "screen-wake-lock",
+  "semantic-embedder",
   "serial",
-  "shared-storage",
-  "shared-storage-select-url",
   "smart-card",
   "speaker-selection",
   "storage-access",
   "sub-apps",
   "summarizer",
   "sync-xhr",
-  "tools",
+  "tool-composition",
   "translator",
+  "unbounded-element",
   "unload",
   "usb",
   "usb-unrestricted",
@@ -630,6 +625,9 @@ export const ScreencastFrameMetadata = Schema.Struct({
   scrollOffsetX: Schema.Finite,
   scrollOffsetY: Schema.Finite,
   timestamp: Schema.optional(Schema.suspend(() => Network.TimeSinceEpoch)),
+  monotonicTimestamp: Schema.optional(
+    Schema.suspend(() => Network.MonotonicTime),
+  ),
 }).annotate({ identifier: "Page.ScreencastFrameMetadata" });
 
 export const Screenshot = Schema.Struct({
@@ -661,6 +659,13 @@ export const Shortcut = Schema.Struct({
   name: Schema.String,
   url: Schema.String,
 }).annotate({ identifier: "Page.Shortcut" });
+
+export const SubApp = Schema.Struct({
+  name: Schema.String,
+  scope: Schema.String,
+  manifestId: Schema.String,
+  startUrl: Schema.String,
+}).annotate({ identifier: "Page.SubApp" });
 
 export const Viewport = Schema.Struct({
   x: Schema.Finite,
@@ -855,6 +860,19 @@ export const createIsolatedWorld = {
     worldName: Schema.optional(Schema.String),
     grantUniveralAccess: Schema.optional(Schema.Boolean),
     contentSecurityPolicy: Schema.optional(Schema.String),
+    /** @experimental If true, creates a sandbox world instead of a regular isolated world.
+    This parameter is a prototype.
+    The global object of a sandbox world is a plain object. It has the
+    ECMAScript built-ins, `console`, and a `document` property. `document` is
+    a read-only view of the DOM of the main world. The world has no `window`,
+    no other Web API, and no network access.
+    Each call creates a new world. The command fails if `grantUniveralAccess`
+    is true or if `contentSecurityPolicy` is set.
+    `Runtime.executionContextCreated` reports the world with `auxData.type`
+    equal to `sandbox`.
+    A navigation that creates a new window destroys the world. The client
+    must then create the world again. */
+    sandboxWorld: Schema.optional(Schema.Boolean),
   }).annotate({ identifier: "Page.createIsolatedWorld.params" }),
   result: Schema.Struct({
     executionContextId: Runtime.ExecutionContextId,
@@ -924,7 +942,7 @@ export const getAnnotatedPageContent = {
   }).annotate({ identifier: "Page.getAnnotatedPageContent.result" }),
 } as const;
 
-/** @experimental Returns the unique (PWA) app id.
+/** @experimental Returns the unique (PWA) app id, along with IWA bundle ID and parent app info.
 Only returns values if the feature flag 'WebAppEnableManifestId' is enabled */
 export const getAppId = {
   method: "Page.getAppId" as const,
@@ -932,6 +950,8 @@ export const getAppId = {
   result: Schema.Struct({
     appId: Schema.optional(Schema.String),
     recommendedId: Schema.optional(Schema.String),
+    bundleId: Schema.optional(Schema.String),
+    parentAppName: Schema.optional(Schema.String),
   }).annotate({ identifier: "Page.getAppId.result" }),
 } as const;
 
@@ -1058,6 +1078,58 @@ export const getResourceTree = {
   }).annotate({ identifier: "Page.getResourceTree.result" }),
 } as const;
 
+/** @experimental Returns the list of sibling Sub-Apps sharing the same parent app if the inspected context is a Sub-App. */
+export const getSiblingSubApps = {
+  method: "Page.getSiblingSubApps" as const,
+  params: Schema.Struct({}).annotate({
+    identifier: "Page.getSiblingSubApps.params",
+  }),
+  result: Schema.Struct({
+    subApps: Schema.Array(SubApp),
+  }).annotate({ identifier: "Page.getSiblingSubApps.result" }),
+} as const;
+
+/** @experimental Returns the words that the frame's document added to its spell check custom
+dictionary with `document.spellCheckCustomDictionary.addWords()`, sorted,
+in the form the browser stores them, which can differ from the strings the
+page supplied (e.g. normalized). Page script cannot read the dictionary
+back; this lets developers inspect it. */
+export const getSpellCheckCustomDictionary = {
+  method: "Page.getSpellCheckCustomDictionary" as const,
+  params: Schema.Struct({
+    frameId: FrameId,
+  }).annotate({ identifier: "Page.getSpellCheckCustomDictionary.params" }),
+  result: Schema.Struct({
+    words: Schema.Array(Schema.String),
+  }).annotate({ identifier: "Page.getSpellCheckCustomDictionary.result" }),
+} as const;
+
+/** @experimental Returns the list of installed child Sub-Apps for the inspected parent app. */
+export const getSubApps = {
+  method: "Page.getSubApps" as const,
+  params: Schema.Struct({}).annotate({ identifier: "Page.getSubApps.params" }),
+  result: Schema.Struct({
+    subApps: Schema.Array(SubApp),
+  }).annotate({ identifier: "Page.getSubApps.result" }),
+} as const;
+
+/** @experimental Accepts or cancels a file chooser dialog that was intercepted via
+`Page.setInterceptFileChooserDialog` with `mode: "handle"`. When
+`action` is `accept` for a directory picker, the follow-up directory
+confirmation prompt is also accepted. Restricted-directory dialogs and
+permission requests made later by the page are not affected. */
+export const handleFileChooser = {
+  method: "Page.handleFileChooser" as const,
+  params: Schema.Struct({
+    requestId: Schema.String,
+    action: Schema.Literals(["accept", "cancel"]),
+    paths: Schema.optional(Schema.Array(Schema.String)),
+  }).annotate({ identifier: "Page.handleFileChooser.params" }),
+  result: Schema.Struct({}).annotate({
+    identifier: "Page.handleFileChooser.result",
+  }),
+} as const;
+
 export const handleJavaScriptDialog = {
   method: "Page.handleJavaScriptDialog" as const,
   params: Schema.Struct({
@@ -1156,6 +1228,11 @@ export const reload = {
     loader id does not match the provided id. This prevents accidentally
     reloading an unintended target in case there's a racing navigation. */
     loaderId: Schema.optional(Schema.suspend(() => Network.LoaderId)),
+    /** @experimental If true and the page has POST data, the browser shows the form
+    resubmission dialog before the reload. The command returns after the
+    user responds to the dialog. If the user cancels the dialog, the
+    command returns an error. The default value is false. */
+    checkForRepost: Schema.optional(Schema.Boolean),
   }).annotate({ identifier: "Page.reload.params" }),
   result: Schema.Struct({}).annotate({ identifier: "Page.reload.result" }),
 } as const;
@@ -1339,14 +1416,49 @@ export const setGeolocationOverride = {
   }),
 } as const;
 
+/** @experimental Configures input visualization on the page. */
+export const setInputVisualization = {
+  method: "Page.setInputVisualization" as const,
+  params: Schema.Struct({
+    clicks: Schema.optional(Schema.Boolean),
+  }).annotate({ identifier: "Page.setInputVisualization.params" }),
+  result: Schema.Struct({}).annotate({
+    identifier: "Page.setInputVisualization.result",
+  }),
+} as const;
+
 export const setInterceptFileChooserDialog = {
   method: "Page.setInterceptFileChooserDialog" as const,
   params: Schema.Struct({
     enabled: Schema.Boolean,
-    /** @experimental If true, cancels the dialog by emitting relevant events (if any)
-    in addition to not showing it if the interception is enabled
-    (default: false). */
+    /** @deprecated @experimental Deprecated: use `mode: "cancel"` instead. If true, cancels the dialog
+    by emitting relevant events (if any) in addition to not showing it if
+    the interception is enabled (default: false). Cannot be specified
+    together with `mode`. */
     cancel: Schema.optional(Schema.Boolean),
+    /** @experimental Intercepts file chooser requests in the browser process instead of the
+    renderer, allowing both `<input type="file">` and File System Access
+    pickers (`showOpenFilePicker`, `showSaveFilePicker`,
+    `showDirectoryPicker`) to be intercepted. `Page.fileChooserOpened` omits
+    `backendNodeId` when `mode` is specified.
+    - `handle`: emits `Page.fileChooserOpened` with `requestId` and waits
+      for `Page.handleFileChooser` to accept or cancel the dialog.
+    - `cancel`: emits `Page.fileChooserOpened` without `requestId` and
+      cancels the dialog immediately.
+    When omitted, falls back to legacy renderer-side interception. When
+    multiple sessions on the same target specify `mode`,
+    `Page.fileChooserOpened` is broadcast to all of them; if any session
+    uses `mode: "cancel"`, `Page.fileChooserOpened` is emitted without
+    `requestId` and the dialog is canceled immediately; otherwise the first
+    `Page.handleFileChooser` response wins and the chooser is canceled once
+    all participating sessions disable interception, call `Page.disable`, or
+    disconnect. Mixing `mode` with legacy interception across different
+    sessions on the same target is rejected with an error. If another
+    intercepted chooser opens while one is pending, the earlier pending
+    chooser is canceled (concurrent `<input type="file">` requests are
+    instead rejected before interception). `mode: "handle"` requires local
+    file access permissions. Ignored when `enabled` is false. */
+    mode: Schema.optional(Schema.Literals(["handle", "cancel"])),
   }).annotate({ identifier: "Page.setInterceptFileChooserDialog.params" }),
   result: Schema.Struct({}).annotate({
     identifier: "Page.setInterceptFileChooserDialog.result",
@@ -1460,6 +1572,8 @@ export const startScreenRecording = {
     maxWidth: Schema.optional(Schema.Int),
     maxHeight: Schema.optional(Schema.Int),
     frameRate: Schema.optional(Schema.Int),
+    /** @experimental The area to record. Defaults to `target`. */
+    captureArea: Schema.optional(Schema.Literals(["target", "browserWindow"])),
   }).annotate({ identifier: "Page.startScreenRecording.params" }),
   result: Schema.Struct({
     /** @experimental A handle of the stream that holds resulting screencast data. */
@@ -1581,6 +1695,16 @@ export const fileChooserOpened = {
     mode: Schema.Literals(["selectSingle", "selectMultiple"]),
     /** @experimental Input node id. Only present for file choosers opened via an `<input type="file">` element. */
     backendNodeId: Schema.optional(Schema.suspend(() => DOM.BackendNodeId)),
+    /** @experimental File chooser dialog type. Only present when intercepted in the browser
+    via `Page.setInterceptFileChooserDialog` with `mode`. */
+    type: Schema.optional(
+      Schema.Literals(["openFile", "saveFile", "directory"]),
+    ),
+    /** @experimental Identifier for this file chooser request, to be passed back to
+    `Page.handleFileChooser`. Only present when intercepted in the browser
+    via `Page.setInterceptFileChooserDialog` with `mode: "handle"` (and no
+    session on the target uses `mode: "cancel"`). */
+    requestId: Schema.optional(Schema.String),
   }).annotate({ identifier: "Page.fileChooserOpened.params" }),
 } as const;
 
